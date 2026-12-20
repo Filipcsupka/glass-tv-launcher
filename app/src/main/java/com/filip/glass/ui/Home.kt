@@ -57,7 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.filip.glass.ADD_KEY
+import com.filip.glass.Effects
 import com.filip.glass.HomeModel
 import com.filip.glass.Layout
 import com.filip.glass.Sheet
@@ -69,21 +71,32 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HomeScreen(model: HomeModel) {
     val theme = themeById(model.themeId)
+    val backdrop = rememberGraphicsLayer()
     MaterialTheme(colorScheme = darkColorScheme()) {
-        CompositionLocalProvider(LocalTheme provides theme) {
+        CompositionLocalProvider(LocalTheme provides theme, LocalEffects provides model.effects) {
             Box(Modifier.fillMaxSize()) {
-                Wallpaper(theme)
-                if (model.layout == Layout.Spotlight) {
-                    SpotlightScreen(model)
-                } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 26.dp)) {
-                        TopBar(model)
-                        Spacer(Modifier.height(18.dp))
-                        when (model.layout) {
-                            Layout.Dashboard -> Dashboard(model)
-                            Layout.Minimal -> AppGrid(model, columns = 5, modifier = Modifier.weight(1f))
-                            Layout.Sidebar -> Sidebar(model)
-                            Layout.Spotlight -> Unit
+                BackdropSource(backdrop) {
+                    Wallpaper(
+                        theme = theme,
+                        weather = model.weather,
+                        accent = if (model.layout == Layout.Spotlight) model.heroColor else null,
+                        animate = model.resumed && model.effects != Effects.Off,
+                    )
+                    if (model.layout == Layout.Spotlight) SpotlightBackdrop(model)
+                }
+                CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                    if (model.layout == Layout.Spotlight) {
+                        SpotlightScreen(model)
+                    } else {
+                        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 26.dp)) {
+                            TopBar(model)
+                            Spacer(Modifier.height(18.dp))
+                            when (model.layout) {
+                                Layout.Dashboard -> Dashboard(model)
+                                Layout.Minimal -> AppGrid(model, columns = 5, modifier = Modifier.weight(1f))
+                                Layout.Sidebar -> Sidebar(model)
+                                Layout.Spotlight -> Unit
+                            }
                         }
                     }
                 }

@@ -65,7 +65,7 @@ fun Clock(modifier: Modifier = Modifier) {
 fun WeatherChip(weather: Weather?, modifier: Modifier = Modifier) {
     if (weather == null) return
     Row(
-        modifier.glassPanel(PillShape).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier.glassPanel(PillShape, radius = PILL_RADIUS).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -79,7 +79,7 @@ fun WeatherChip(weather: Weather?, modifier: Modifier = Modifier) {
 fun MediaChip(player: NowPlaying, modifier: Modifier = Modifier) {
     val track = player.track ?: return
     Row(
-        modifier.glassPanel(PillShape).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier.glassPanel(PillShape, radius = PILL_RADIUS).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

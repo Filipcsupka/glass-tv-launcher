@@ -1,6 +1,12 @@
 package com.filip.glass.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
+import com.filip.glass.Weather
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,10 +52,16 @@ val TileShape: Shape
 
 val PillShape = RoundedCornerShape(50)
 
+val PILL_RADIUS = 100.dp
+
 @Composable
-fun Modifier.glassPanel(shape: Shape = PanelShape, fill: Color = Palette.glass): Modifier {
+fun Modifier.glassPanel(
+    shape: Shape = PanelShape,
+    fill: Color = Palette.glass,
+    radius: Dp = Palette.panelRadius,
+): Modifier {
     val edge = Palette.edgeBrush
-    return clip(shape).background(fill).border(1.dp, edge, shape)
+    return clip(shape).liquidBackdrop(radius).background(fill).border(1.dp, edge, shape)
 }
 
 @Composable
@@ -79,20 +91,25 @@ fun GlassSurface(
     shape: Shape = TileShape,
     focusedScale: Float = 1.06f,
     selected: Boolean = false,
+    liquid: Boolean = false,
+    radius: Dp = Palette.tileRadius,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val idle = if (selected) Palette.glassSelected else Palette.glass
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
+        interactionSource = interactions,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = idle,
+            containerColor = if (liquid) Color.Transparent else idle,
             contentColor = Palette.text,
-            focusedContainerColor = Palette.glassFocused,
+            focusedContainerColor = if (liquid) Color.Transparent else Palette.glassFocused,
             focusedContentColor = Palette.text,
-            pressedContainerColor = Palette.glassFocused,
+            pressedContainerColor = if (liquid) Color.Transparent else Palette.glassFocused,
             pressedContentColor = Palette.text,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
@@ -106,13 +123,25 @@ fun GlassSurface(
                 shape = shape,
             ),
         ),
-        content = content,
-    )
+    ) {
+        if (liquid) {
+            Box(Modifier.matchParentSize().liquidBackdrop(radius))
+            Box(Modifier.matchParentSize().background(if (focused) Palette.glassFocused else idle))
+        }
+        content()
+    }
 }
 
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
-    GlassSurface(onClick = onClick, modifier = modifier, shape = PillShape, selected = selected) {
+    GlassSurface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = PillShape,
+        selected = selected,
+        liquid = true,
+        radius = PILL_RADIUS,
+    ) {
         Label(
             text = text,
             size = 14.sp,
@@ -123,8 +152,11 @@ fun Pill(text: String, modifier: Modifier = Modifier, selected: Boolean = false,
 }
 
 @Composable
-fun Wallpaper(theme: Theme, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxSize().graphicsLayer()) { drawScene(theme) }
+fun Wallpaper(theme: Theme, weather: Weather?, accent: Color?, animate: Boolean) {
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) { drawScene(theme) }
+        Atmosphere(theme, weather, accent, animate)
+    }
 }
 
 @Composable

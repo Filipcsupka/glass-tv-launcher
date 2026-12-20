@@ -21,6 +21,8 @@ data class Weather(
     val min: Int,
     val hours: List<Hour>,
     val days: List<Day>,
+    val sunrise: Int,
+    val sunset: Int,
 )
 
 object WeatherApi {
@@ -30,7 +32,7 @@ object WeatherApi {
         "?latitude=48.7164&longitude=21.2611" +
         "&current=temperature_2m,weather_code,is_day" +
         "&hourly=temperature_2m,weather_code,is_day" +
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
         "&timezone=auto&forecast_days=4"
 
     fun fetch(): String? = runCatching {
@@ -91,10 +93,17 @@ object WeatherApi {
             min = dayMin.rounded(0),
             hours = hours,
             days = days,
+            sunrise = minuteOfDay(daily.optJSONArray("sunrise")?.optString(0), 450),
+            sunset = minuteOfDay(daily.optJSONArray("sunset")?.optString(0), 990),
         )
     }.getOrNull()
 
     private fun JSONArray.rounded(index: Int): Int = getDouble(index).roundToInt()
+
+    private fun minuteOfDay(value: String?, fallback: Int): Int = runCatching {
+        val time = value!!.substringAfter('T')
+        time.substring(0, 2).toInt() * 60 + time.substring(3, 5).toInt()
+    }.getOrDefault(fallback)
 }
 
 fun weatherSymbol(code: Int, day: Boolean = true): String = when (code) {

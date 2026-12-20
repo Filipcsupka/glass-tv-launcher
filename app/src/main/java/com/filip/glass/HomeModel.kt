@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +47,12 @@ class HomeModel(private val context: Context) {
         private set
     var themeId by mutableStateOf(store.theme)
         private set
+    var effects by mutableStateOf(store.effects)
+        private set
+    var resumed by mutableStateOf(false)
+        private set
+    var heroKey by mutableStateOf<String?>(null)
+    var heroColor by mutableStateOf<Color?>(null)
     var weather by mutableStateOf(store.weatherJson?.let(WeatherApi::parse))
         private set
     var releases by mutableStateOf(store.releasesJson?.let(Releases::decode).orEmpty())
@@ -58,6 +65,7 @@ class HomeModel(private val context: Context) {
         private set
 
     fun resume() {
+        resumed = true
         WatchHistory.load(context)
         scope.launch {
             val tiles = withContext(Dispatchers.IO) { catalog.load() }
@@ -82,6 +90,7 @@ class HomeModel(private val context: Context) {
     }
 
     fun pause() {
+        resumed = false
         weatherJob?.cancel()
         nowPlaying.stop()
     }
@@ -174,6 +183,11 @@ class HomeModel(private val context: Context) {
     fun updateLayout(value: Layout) {
         layout = value
         store.layout = value
+    }
+
+    fun updateEffects(value: Effects) {
+        effects = value
+        store.effects = value
     }
 
     fun updateTheme(id: String) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.filip.glass.Effects
 import com.filip.glass.HomeModel
 import com.filip.glass.Layout
 import com.filip.glass.WidgetSize
@@ -159,6 +160,7 @@ fun SettingsSheet(model: HomeModel) {
                 }
             }
             Choices("Layout", Layout.entries, model.layout, { it.title }, null, model::updateLayout)
+            Choices("Effects", Effects.entries, model.effects, { it.title }, null, model::updateEffects)
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Choices("Weather", WidgetSize.entries, model.weatherSize, { it.title }, null, model::updateWeatherSize)
                 Choices("Music", WidgetSize.entries, model.mediaSize, { it.title }, null, model::updateMediaSize)
@@ -231,7 +233,7 @@ private fun <T> Choices(
     onSelect: (T) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Label(title, 14.sp, color = Palette.muted, modifier = Modifier.width(if (title == "Layout") 90.dp else 72.dp))
+        Label(title, 14.sp, color = Palette.muted, modifier = Modifier.width(72.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             options.forEachIndexed { index, option ->
                 val modifier = if (index == 0 && requester != null) Modifier.focusRequester(requester) else Modifier

@@ -79,20 +79,41 @@ private sealed interface Hero {
 
 private val heroTime = DateTimeFormatter.ofPattern("HH:mm")
 
-@Composable
-fun SpotlightScreen(model: HomeModel) {
-    var heroKey by rememberSaveable { mutableStateOf<String?>(null) }
+private fun currentHero(model: HomeModel): Hero {
     val watching = WatchHistory.items
-    val hero: Hero = heroKey?.let { key ->
+    return model.heroKey?.let { key ->
         watching.firstOrNull { "watch:${it.key}" == key }?.let { Hero.Continue(it) }
             ?: model.releases.firstOrNull { "release:${it.id}" == key }?.let { Hero.Feature(it) }
             ?: model.pinned.firstOrNull { it.key == key }?.let { Hero.App(it) }
     } ?: watching.firstOrNull()?.let { Hero.Continue(it) }
         ?: model.releases.firstOrNull()?.let { Hero.Feature(it) }
         ?: Hero.Greeting
+}
 
+private val playStationBlue = Color(0xFF0070D1)
+
+@Composable
+fun SpotlightBackdrop(model: HomeModel) {
+    val hero = currentHero(model)
+    val image = when (hero) {
+        is Hero.Feature -> rememberRemoteImage(hero.release.backdropLarge, 1280)
+        is Hero.Continue -> rememberLocalImage(hero.item.art, hero.item.updated / 60_000L)
+        is Hero.App -> if (hero.tile.isPlayStation) null else rememberArt(hero.tile)?.bitmap
+        Hero.Greeting -> null
+    }
+    val extracted = rememberContentColor(image)
+    val color = if (hero is Hero.App && hero.tile.isPlayStation) playStationBlue else extracted
+    LaunchedEffect(color, hero is Hero.Greeting) {
+        model.heroColor = color
+    }
+    HeroBackdrop(hero)
+}
+
+@Composable
+fun SpotlightScreen(model: HomeModel) {
+    val watching = WatchHistory.items
+    val hero = currentHero(model)
     Box(Modifier.fillMaxSize()) {
-        HeroBackdrop(hero)
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 26.dp)) {
             SpotlightTopBar(model)
             Spacer(Modifier.weight(1f))
@@ -100,14 +121,14 @@ fun SpotlightScreen(model: HomeModel) {
             Spacer(Modifier.height(20.dp))
             if (watching.isNotEmpty()) {
                 SectionTitle("Continue watching", "${watching.size}")
-                ContinueRow(model, watching) { heroKey = "watch:${it.key}" }
+                ContinueRow(model, watching) { model.heroKey = "watch:${it.key}" }
                 Spacer(Modifier.height(14.dp))
             } else if (model.releases.isNotEmpty()) {
                 SectionTitle("New on your apps")
-                ReleaseRow(model) { heroKey = "release:${it.id}" }
+                ReleaseRow(model) { model.heroKey = "release:${it.id}" }
                 Spacer(Modifier.height(18.dp))
             }
-            AppRow(model) { heroKey = it.key }
+            AppRow(model) { model.heroKey = it.key }
         }
     }
 }
@@ -139,7 +160,7 @@ private fun HeroBackdrop(hero: Hero) {
                                     .heroArea()
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xFF00439C), Color(0xFF0070D1), Color(0xFF00A3E8)),
+                                            listOf(Color(0xFF00439C), playStationBlue, Color(0xFF00A3E8)),
                                         ),
                                     ),
                             )
@@ -231,7 +252,7 @@ private fun SpotlightTopBar(model: HomeModel) {
             }
             Label(now.format(heroTime), 26.sp, weight = FontWeight.Medium)
             model.weather?.let { weather ->
-                GlassSurface(onClick = { model.sheet = Sheet.Weather }, shape = PillShape) {
+                GlassSurface(onClick = { model.sheet = Sheet.Weather }, shape = PillShape, liquid = true, radius = PILL_RADIUS) {
                     Row(
                         Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -244,7 +265,7 @@ private fun SpotlightTopBar(model: HomeModel) {
             }
         }
         Row(
-            Modifier.align(Alignment.CenterEnd).glassPanel(PillShape).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.align(Alignment.CenterEnd).glassPanel(PillShape, radius = PILL_RADIUS).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -257,7 +278,7 @@ private fun SpotlightTopBar(model: HomeModel) {
 @Composable
 private fun MediaPill(model: HomeModel) {
     val track = model.nowPlaying.track ?: return
-    GlassSurface(onClick = { model.nowPlaying.toggle() }, shape = PillShape) {
+    GlassSurface(onClick = { model.nowPlaying.toggle() }, shape = PillShape, liquid = true, radius = PILL_RADIUS) {
         Row(
             Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -421,6 +442,8 @@ private fun ContinueRow(model: HomeModel, items: List<Watched>, onFocus: (Watche
                 onLongClick = { model.forgetWatched(item.key) },
                 shape = RoundedCornerShape(18.dp),
                 focusedScale = 1.05f,
+                liquid = true,
+                radius = 18.dp,
                 modifier = Modifier
                     .width(300.dp)
                     .height(66.dp)
@@ -461,6 +484,8 @@ private fun ReleaseRow(model: HomeModel, onFocus: (Release) -> Unit) {
                 onClick = { model.openRelease(release) },
                 shape = RoundedCornerShape(18.dp),
                 focusedScale = 1.05f,
+                liquid = true,
+                radius = 18.dp,
                 modifier = Modifier.width(300.dp).height(66.dp).onFocusChanged { if (it.isFocused) onFocus(release) },
             ) {
                 Row(Modifier.fillMaxSize().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -495,6 +520,8 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                 onLongClick = { model.menuFor = tile.key },
                 shape = PillShape,
                 selected = moving,
+                liquid = true,
+                radius = PILL_RADIUS,
                 focusedScale = if (moving) 1.12f else 1.08f,
                 modifier = Modifier
                     .focusRequester(requesters.getOrPut(tile.key) { FocusRequester() })
@@ -525,7 +552,13 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
             }
         }
         item(key = "all") {
-            GlassSurface(onClick = { model.sheet = Sheet.AllApps }, shape = PillShape, focusedScale = 1.08f) {
+            GlassSurface(
+                onClick = { model.sheet = Sheet.AllApps },
+                shape = PillShape,
+                focusedScale = 1.08f,
+                liquid = true,
+                radius = PILL_RADIUS,
+            ) {
                 Row(
                     Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -543,6 +576,8 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                 onClick = { model.sheet = Sheet.Add },
                 shape = PillShape,
                 focusedScale = 1.08f,
+                liquid = true,
+                radius = PILL_RADIUS,
                 modifier = Modifier.focusRequester(addRequester),
             ) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
