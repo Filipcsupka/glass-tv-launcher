@@ -3,7 +3,6 @@ package com.filip.glass.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import com.filip.glass.Weather
@@ -20,13 +19,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
@@ -97,7 +96,6 @@ fun GlassSurface(
 ) {
     val idle = if (selected) Palette.glassSelected else Palette.glass
     val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusedAsState()
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -125,8 +123,14 @@ fun GlassSurface(
         ),
     ) {
         if (liquid) {
-            Box(Modifier.matchParentSize().liquidBackdrop(radius))
-            Box(Modifier.matchParentSize().background(if (focused) Palette.glassFocused else idle))
+            val focused = interactions.collectIsFocusedAsState()
+            val focusedFill = Palette.glassFocused
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .liquidBackdrop(radius)
+                    .drawBehind { drawRect(if (focused.value) focusedFill else idle) },
+            )
         }
         content()
     }
@@ -154,7 +158,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, selected: Boolean = false,
 @Composable
 fun Wallpaper(theme: Theme, weather: Weather?, accent: Color?, animate: Boolean) {
     Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer()) { drawScene(theme) }
+        Box(Modifier.fillMaxSize().background(theme.backdrop))
         Atmosphere(theme, weather, accent, animate)
     }
 }

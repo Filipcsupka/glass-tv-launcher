@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.filip.glass.Tile
@@ -18,26 +19,42 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 object RemoteImages {
     private const val MAX_FILES = 80
-    private val memory = LruCache<String, ImageBitmap>(32)
+    private val memory = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.asAndroidBitmap().byteCount
+    }
+    private val locks = ConcurrentHashMap<String, Any>()
 
     fun cached(url: String): ImageBitmap? = memory.get(url)
 
     fun load(context: Context, url: String, maxWidth: Int): ImageBitmap? {
         memory.get(url)?.let { return it }
-        val directory = File(context.cacheDir, "images").apply { mkdirs() }
-        val file = File(directory, digest(url))
-        val bytes = if (file.exists()) {
-            file.setLastModified(System.currentTimeMillis())
-            file.readBytes()
-        } else {
-            download(url)?.also {
-                file.writeBytes(it)
-                prune(directory)
+        synchronized(locks.getOrPut(url) { Any() }) {
+            memory.get(url)?.let { return it }
+            val directory = File(context.cacheDir, "images").apply { mkdirs() }
+            val file = File(directory, digest(url))
+            val bytes = if (file.exists()) {
+                file.setLastModified(System.currentTimeMillis())
+                file.readBytes()
+            } else {
+                download(url)?.also {
+                    save(file, it)
+                    prune(directory)
+                }
+            } ?: return null
+            val bitmap = decode(bytes, maxWidth)
+            if (bitmap == null) {
+                file.delete()
+                return null
             }
-        } ?: return null
+            return bitmap.asImageBitmap().also { memory.put(url, it) }
+        }
+    }
+
+    private fun decode(bytes: ByteArray, maxWidth: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
@@ -46,8 +63,13 @@ object RemoteImages {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.RGB_565
         }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        return bitmap.asImageBitmap().also { memory.put(url, it) }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    private fun save(file: File, bytes: ByteArray) {
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeBytes(bytes)
+        if (!temp.renameTo(file)) temp.delete()
     }
 
     private fun download(url: String): ByteArray? = runCatching {
@@ -66,7 +88,7 @@ object RemoteImages {
     }.getOrNull()
 
     private fun prune(directory: File) {
-        val files = directory.listFiles() ?: return
+        val files = directory.listFiles { file -> !file.name.endsWith(".tmp") } ?: return
         if (files.size <= MAX_FILES) return
         files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES).forEach { it.delete() }
     }
@@ -80,7 +102,7 @@ fun rememberRemoteImage(url: String?, maxWidth: Int): ImageBitmap? {
     val context = LocalContext.current
     val image by produceState(url?.let { RemoteImages.cached(it) }, url) {
         if (url != null && value == null) {
-            value = withContext(Dispatchers.IO) { RemoteImages.load(context, url, maxWidth) }
+            value = withContext(Dispatchers.IO) { runCatching { RemoteImages.load(context, url, maxWidth) }.getOrNull() }
         }
     }
     return image
@@ -114,24 +136,30 @@ fun rememberIcon(tile: Tile): ImageBitmap? {
 }
 
 object LocalImages {
-    private val memory = LruCache<String, ImageBitmap>(24)
+    private class Entry(val modified: Long, val image: ImageBitmap)
 
-    fun cached(path: String, stamp: Long): ImageBitmap? = memory.get("$path@$stamp")
+    private val memory = LruCache<String, Entry>(24)
 
-    fun load(path: String, stamp: Long): ImageBitmap? {
-        val key = "$path@$stamp"
-        memory.get(key)?.let { return it }
-        val bitmap = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: return null
-        return bitmap.asImageBitmap().also { memory.put(key, it) }
+    fun cached(path: String): ImageBitmap? = memory.get(path)?.image
+
+    fun load(path: String): ImageBitmap? {
+        val modified = File(path).lastModified()
+        if (modified == 0L) return null
+        memory.get(path)?.takeIf { it.modified == modified }?.let { return it.image }
+        val bitmap = BitmapFactory.decodeFile(path) ?: return null
+        return bitmap.asImageBitmap().also { memory.put(path, Entry(modified, it)) }
     }
 }
 
 @Composable
 fun rememberLocalImage(path: String?, stamp: Long): ImageBitmap? {
-    val image by produceState(path?.let { LocalImages.cached(it, stamp) }, path, stamp) {
-        if (path != null && value == null) {
-            value = withContext(Dispatchers.IO) { LocalImages.load(path, stamp) }
+    val image by produceState(path?.let { LocalImages.cached(it) }, path, stamp) {
+        if (path == null) {
+            value = null
+            return@produceState
         }
+        val loaded = withContext(Dispatchers.IO) { runCatching { LocalImages.load(path) }.getOrNull() }
+        if (loaded != null || value == null) value = loaded
     }
     return image
 }

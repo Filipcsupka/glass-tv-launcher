@@ -1,8 +1,13 @@
 package com.filip.glass
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.tv.TvInputManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +35,19 @@ class HomeModel(private val context: Context) {
     private val store = Store(context)
     private val catalog = Catalog(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var weatherJob: Job? = null
+    private var refreshJob: Job? = null
+    private var catalogJob: Job? = null
     private var loaded = false
+    private val inputs = context.getSystemService(TvInputManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private val inputCallback = object : TvInputManager.TvInputCallback() {
+        override fun onInputAdded(inputId: String) = reloadCatalog()
+        override fun onInputRemoved(inputId: String) = reloadCatalog()
+        override fun onInputUpdated(inputId: String) = reloadCatalog()
+    }
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = reloadCatalog()
+    }
 
     val nowPlaying = NowPlaying(context)
 
@@ -53,9 +69,9 @@ class HomeModel(private val context: Context) {
         private set
     var heroKey by mutableStateOf<String?>(null)
     var heroColor by mutableStateOf<Color?>(null)
-    var weather by mutableStateOf(store.weatherJson?.let(WeatherApi::parse))
+    var weather by mutableStateOf<Weather?>(null)
         private set
-    var releases by mutableStateOf(store.releasesJson?.let(Releases::decode).orEmpty())
+    var releases by mutableStateOf<List<Release>>(emptyList())
         private set
     var sheet by mutableStateOf<Sheet?>(null)
     var menuFor by mutableStateOf<String?>(null)
@@ -64,34 +80,48 @@ class HomeModel(private val context: Context) {
     var focusRequest by mutableStateOf(FocusRequest("", 0))
         private set
 
+    private val restored = scope.launch {
+        val cached = withContext(Dispatchers.Default) {
+            store.weatherJson?.let(WeatherApi::parse) to store.releasesJson?.let(Releases::decode).orEmpty()
+        }
+        if (weather == null) weather = cached.first
+        if (releases.isEmpty()) releases = cached.second
+    }
+
     fun resume() {
         resumed = true
         WatchHistory.load(context)
-        scope.launch {
-            val tiles = withContext(Dispatchers.IO) { catalog.load() }
-            val byKey = tiles.associateBy { it.key }
-            all = tiles
-            pinned = (store.pinned ?: Defaults.order(tiles)).mapNotNull { byKey[it] }
-            if (!loaded) {
-                loaded = true
-                focus(initialFocus())
-            }
-            refreshReleases()
-        }
         nowPlaying.start()
-        weatherJob?.cancel()
-        weatherJob = scope.launch {
+        catalogJob?.cancel()
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            loadCatalog()
+            restored.join()
             while (isActive) {
                 refreshWeather()
                 refreshReleases()
                 delay(10.minutes)
             }
         }
+        inputs?.registerCallback(inputCallback, handler)
+        context.registerReceiver(
+            packageReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addDataScheme("package")
+            },
+        )
     }
 
     fun pause() {
+        if (!resumed) return
         resumed = false
-        weatherJob?.cancel()
+        refreshJob?.cancel()
+        catalogJob?.cancel()
+        inputs?.unregisterCallback(inputCallback)
+        context.unregisterReceiver(packageReceiver)
         nowPlaying.stop()
     }
 
@@ -124,7 +154,13 @@ class HomeModel(private val context: Context) {
     }
 
     fun forgetWatched(key: String) {
+        val keys = WatchHistory.items.map { it.key }
+        val index = keys.indexOf(key)
+        if (index < 0) return
+        val remaining = keys - key
         WatchHistory.forget(context, key)
+        val neighbour = remaining.getOrNull(index) ?: remaining.getOrNull(index - 1)
+        focus(neighbour?.let { "watch:$it" } ?: pinned.firstOrNull()?.key ?: ADD_KEY)
     }
 
     fun openRelease(release: Release) {
@@ -145,17 +181,17 @@ class HomeModel(private val context: Context) {
     }
 
     fun togglePin(key: String) {
-        val keys = pinned.map { it.key }
+        val keys = storedKeys()
         save(if (key in keys) keys - key else keys + key)
     }
 
     fun unpin(key: String) {
-        val keys = pinned.map { it.key }
-        val index = keys.indexOf(key)
+        val visible = pinned.map { it.key }
+        val index = visible.indexOf(key)
         if (index < 0) return
-        val remaining = keys - key
+        val remaining = visible - key
         menuFor = null
-        save(remaining)
+        save(storedKeys() - key)
         focus(remaining.getOrNull(index) ?: remaining.getOrNull(index - 1) ?: ADD_KEY)
     }
 
@@ -170,19 +206,23 @@ class HomeModel(private val context: Context) {
     }
 
     fun move(key: String, offset: Int) {
-        val keys = pinned.map { it.key }.toMutableList()
-        val from = keys.indexOf(key)
+        val keys = storedKeys()
+        val resolved = all.mapTo(HashSet()) { it.key }
+        val visible = keys.filter { it in resolved }.toMutableList()
+        val from = visible.indexOf(key)
         if (from < 0) return
-        val to = (from + offset).coerceIn(0, keys.lastIndex)
+        val to = (from + offset).coerceIn(0, visible.lastIndex)
         if (to == from) return
-        keys.add(to, keys.removeAt(from))
-        save(keys)
+        visible.add(to, visible.removeAt(from))
+        val order = visible.iterator()
+        save(keys.map { if (it in resolved) order.next() else it })
         focus(key)
     }
 
     fun updateLayout(value: Layout) {
         layout = value
         store.layout = value
+        focus(initialFocus())
     }
 
     fun updateEffects(value: Effects) {
@@ -205,6 +245,24 @@ class HomeModel(private val context: Context) {
         store.mediaSize = value
     }
 
+    private fun storedKeys(): List<String> = store.pinned ?: Defaults.order(all)
+
+    private fun reloadCatalog() {
+        catalogJob?.cancel()
+        catalogJob = scope.launch { loadCatalog() }
+    }
+
+    private suspend fun loadCatalog() {
+        val tiles = withContext(Dispatchers.IO) { catalog.load() }
+        val byKey = tiles.associateBy { it.key }
+        all = tiles
+        pinned = storedKeys().mapNotNull { byKey[it] }
+        if (!loaded) {
+            loaded = true
+            focus(initialFocus())
+        }
+    }
+
     private fun save(keys: List<String>) {
         val byKey = all.associateBy { it.key }
         pinned = keys.mapNotNull { byKey[it] }
@@ -222,28 +280,40 @@ class HomeModel(private val context: Context) {
     }
 
     private fun start(intent: Intent) {
-        runCatching { context.startActivity(intent) }
+        try {
+            context.startActivity(intent)
+        } catch (_: RuntimeException) {
+        }
     }
 
     private suspend fun refreshWeather() {
-        val fresh = System.currentTimeMillis() - store.weatherTime < 25.minutes.inWholeMilliseconds
-        if (fresh && weather != null) return
-        val json = withContext(Dispatchers.IO) { WeatherApi.fetch() } ?: return
-        val parsed = WeatherApi.parse(json) ?: return
+        val age = System.currentTimeMillis() - store.weatherTime
+        val sameSource = store.weatherSource == WeatherApi.ENDPOINT
+        if (age in 0 until 25.minutes.inWholeMilliseconds && sameSource && weather != null) return
+        val (json, parsed) = withContext(Dispatchers.IO) {
+            val json = WeatherApi.fetch()
+            json to json?.let(WeatherApi::parse)
+        }
+        if (json == null || parsed == null) return
         weather = parsed
         store.weatherJson = json
+        store.weatherSource = WeatherApi.ENDPOINT
         store.weatherTime = System.currentTimeMillis()
     }
 
     private suspend fun refreshReleases() {
         if (!Releases.enabled) return
-        val fresh = System.currentTimeMillis() - store.releasesTime < 6.hours.inWholeMilliseconds
-        if (fresh && releases.isNotEmpty()) return
+        val age = System.currentTimeMillis() - store.releasesTime
+        if (age in 0 until 6.hours.inWholeMilliseconds && releases.isNotEmpty()) return
         val installed = all.mapNotNull { it.component?.packageName }.toSet()
         if (installed.isEmpty()) return
-        val fetched = withContext(Dispatchers.IO) { Releases.fetch(installed) } ?: return
+        val (fetched, json) = withContext(Dispatchers.IO) {
+            val fetched = Releases.fetch(installed)
+            fetched to fetched?.let(Releases::encode)
+        }
+        if (fetched == null || json == null) return
         releases = fetched
-        store.releasesJson = Releases.encode(fetched)
+        store.releasesJson = json
         store.releasesTime = System.currentTimeMillis()
     }
 

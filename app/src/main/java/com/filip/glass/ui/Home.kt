@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,9 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -72,10 +75,11 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(model: HomeModel) {
     val theme = themeById(model.themeId)
     val backdrop = rememberGraphicsLayer()
+    val blurred = rememberGraphicsLayer()
     MaterialTheme(colorScheme = darkColorScheme()) {
         CompositionLocalProvider(LocalTheme provides theme, LocalEffects provides model.effects) {
             Box(Modifier.fillMaxSize()) {
-                BackdropSource(backdrop) {
+                BackdropSource(backdrop, blurred) {
                     Wallpaper(
                         theme = theme,
                         weather = model.weather,
@@ -84,7 +88,7 @@ fun HomeScreen(model: HomeModel) {
                     )
                     if (model.layout == Layout.Spotlight) SpotlightBackdrop(model)
                 }
-                CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                CompositionLocalProvider(LocalBackdrop provides blurred) {
                     if (model.layout == Layout.Spotlight) {
                         SpotlightScreen(model)
                     } else {
@@ -207,7 +211,7 @@ private fun AppGrid(model: HomeModel, columns: Int, modifier: Modifier) {
                                     width = width,
                                     height = height,
                                     moving = model.moving == tile.key,
-                                    requester = requesters.getOrPut(tile.key) { FocusRequester() },
+                                    requester = rememberRequester(requesters, tile.key),
                                     onClick = { model.launch(tile) },
                                     onLongClick = { model.menuFor = tile.key },
                                     onMove = { offset -> model.move(tile.key, offset) },
@@ -223,11 +227,35 @@ private fun AppGrid(model: HomeModel, columns: Int, modifier: Modifier) {
     }
     LaunchedEffect(model.focusRequest) {
         val target = model.focusRequest.key
-        if (target.isEmpty()) return@LaunchedEffect
-        withFrameNanos { }
-        val requester = if (target == ADD_KEY) addRequester else requesters[target]
-        requester?.let { runCatching { it.requestFocus() } }
+        if (target.isEmpty() || target.startsWith("watch:")) return@LaunchedEffect
+        requestFocusWhenReady { if (target == ADD_KEY) addRequester else requesters[target] }
     }
+}
+
+private const val FOCUS_ATTEMPTS = 10
+
+@Composable
+fun rememberRequester(requesters: MutableMap<String, FocusRequester>, key: String): FocusRequester {
+    val requester = remember(key) { FocusRequester() }
+    DisposableEffect(key, requester) {
+        requesters[key] = requester
+        onDispose { if (requesters[key] === requester) requesters.remove(key) }
+    }
+    return requester
+}
+
+suspend fun requestFocusWhenReady(find: () -> FocusRequester?) {
+    repeat(FOCUS_ATTEMPTS) {
+        withFrameNanos { }
+        val requester = find()
+        if (requester != null && requester.tryRequestFocus()) return
+    }
+}
+
+private fun FocusRequester.tryRequestFocus(): Boolean = try {
+    requestFocus(FocusDirection.Enter)
+} catch (_: IllegalStateException) {
+    false
 }
 
 @Composable
@@ -374,7 +402,9 @@ private fun AddTile(width: Dp, height: Dp, requester: FocusRequester, onClick: (
 class Art(val bitmap: ImageBitmap, val banner: Boolean)
 
 object ArtCache {
-    private val cache = LruCache<String, Art>(128)
+    private val cache = object : LruCache<String, Art>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Art): Int = value.bitmap.asAndroidBitmap().byteCount
+    }
 
     fun get(key: String): Art? = cache.get(key)
 

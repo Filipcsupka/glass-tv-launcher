@@ -64,6 +64,10 @@ class Store(context: Context) {
         get() = prefs.getLong(WEATHER_TIME, 0L)
         set(value) = prefs.edit().putLong(WEATHER_TIME, value).apply()
 
+    var weatherSource: String?
+        get() = prefs.getString(WEATHER_SOURCE, null)
+        set(value) = prefs.edit().putString(WEATHER_SOURCE, value).apply()
+
     private inline fun <reified T : Enum<T>> enumOf(name: String?, fallback: T): T =
         enumValues<T>().firstOrNull { it.name == name } ?: fallback
 
@@ -77,6 +81,7 @@ class Store(context: Context) {
         const val EFFECTS = "effects"
         const val WEATHER_JSON = "weather_json"
         const val WEATHER_TIME = "weather_time"
+        const val WEATHER_SOURCE = "weather_source"
         const val RELEASES_JSON = "releases_json"
         const val RELEASES_TIME = "releases_time"
     }

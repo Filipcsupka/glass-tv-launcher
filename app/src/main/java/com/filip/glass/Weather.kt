@@ -28,12 +28,12 @@ data class Weather(
 object WeatherApi {
     const val CITY = "Košice"
 
-    private const val ENDPOINT = "https://api.open-meteo.com/v1/forecast" +
+    const val ENDPOINT = "https://api.open-meteo.com/v1/forecast" +
         "?latitude=48.7164&longitude=21.2611" +
         "&current=temperature_2m,weather_code,is_day" +
         "&hourly=temperature_2m,weather_code,is_day" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
-        "&timezone=auto&forecast_days=4"
+        "&timezone=auto&forecast_days=4&models=icon_seamless"
 
     fun fetch(): String? = runCatching {
         val connection = URL(ENDPOINT).openConnection() as HttpURLConnection

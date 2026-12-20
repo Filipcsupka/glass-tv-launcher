@@ -1,6 +1,5 @@
 package com.filip.glass.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +22,6 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,14 +38,17 @@ import com.filip.glass.WidgetSize
 @Composable
 private fun FocusOnOpen(requester: FocusRequester) {
     LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        requestFocusWhenReady { requester }
     }
 }
 
 @Composable
 fun TileMenu(model: HomeModel, key: String) {
-    val tile = model.pinned.firstOrNull { it.key == key } ?: return
+    val tile = model.pinned.firstOrNull { it.key == key }
+    if (tile == null) {
+        LaunchedEffect(key) { if (model.menuFor == key) model.menuFor = null }
+        return
+    }
     val first = remember { FocusRequester() }
     GlassDialog(onDismiss = { model.menuFor = null }) {
         Column(
@@ -195,7 +196,7 @@ private fun ThemeCard(theme: Theme, selected: Boolean, modifier: Modifier = Modi
             shape = RoundedCornerShape(12.dp),
             modifier = modifier.size(118.dp, 62.dp),
         ) {
-            Canvas(Modifier.fillMaxSize()) { drawScene(theme) }
+            Box(Modifier.fillMaxSize().background(theme.backdrop))
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -214,10 +215,10 @@ private fun ThemeCard(theme: Theme, selected: Boolean, modifier: Modifier = Modi
 fun WeatherSheet(model: HomeModel) {
     GlassDialog(onDismiss = { model.sheet = null }) {
         Column(
-            Modifier.width(640.dp).glassPanel(fill = Palette.sheet).padding(24.dp),
+            Modifier.width(480.dp).glassPanel(fill = Palette.sheet).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            WeatherWidget(model.weather, WidgetSize.Large, Modifier.fillMaxWidth().height(200.dp))
+            WeatherWidget(model.weather, WidgetSize.Large, Modifier.fillMaxWidth().height(148.dp))
             Label("Back closes · Weather by Open-Meteo.com", 11.sp, color = Palette.faint)
         }
     }

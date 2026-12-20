@@ -16,7 +16,7 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 | Feature | Detail |
 |---|---|
 | Layouts | Spotlight (hero and rows), Dashboard, Minimal, Sidebar |
-| Themes | Glass, Tokyo Night, Catppuccin, Gruvbox, Nord, Everforest, Kanagawa, Rosé Pine, Matte Black |
+| Themes | Glass |
 | Effects | Shader wallpaper with live weather, daylight and artwork colors; liquid-glass panels. Full, Lite (no liquid glass) or Off (static) |
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Records title, episode, art and progress from media sessions, stored on the TV |
@@ -39,7 +39,7 @@ app/src/main/java/com/filip/glass/
   WatchHistory.kt   local Continue watching list
   Weather.kt        Open-Meteo client
   Releases.kt       TMDB client
-  ui/               screens, widgets, themes and scenes
+  ui/               screens, widgets and themes
 scripts/
   install.sh        build, install, grant media access, compile profile
   home.sh           make Glass or the stock launcher the home screen

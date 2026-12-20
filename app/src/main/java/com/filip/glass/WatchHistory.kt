@@ -6,12 +6,14 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.SystemClock
+import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
@@ -39,6 +41,8 @@ object WatchHistory {
     )
     private val io = Executors.newSingleThreadExecutor()
     private var loaded = false
+    private val labels = HashMap<String, String>()
+    private val artPrints = HashMap<String, Int>()
 
     var items by mutableStateOf<List<Watched>>(emptyList())
         private set
@@ -46,8 +50,12 @@ object WatchHistory {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        val file = store(context)
-        items = if (file.exists()) decode(file.readText()) else emptyList()
+        val bytes = try {
+            AtomicFile(store(context)).readFully()
+        } catch (_: IOException) {
+            null
+        }
+        items = bytes?.let { decode(String(it)) }.orEmpty()
     }
 
     fun record(context: Context, controller: MediaController) {
@@ -73,12 +81,13 @@ object WatchHistory {
         val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        val artFile = File(File(context.filesDir, "art"), digest(key) + ".jpg")
+        val artDir = File(context.filesDir, "art")
+        val artFile = File(artDir, digest(key) + ".jpg")
         val existing = items.firstOrNull { it.key == key }
         val entry = Watched(
             key = key,
             packageName = packageName,
-            app = appLabel(context, packageName),
+            app = labels.getOrPut(packageName) { appLabel(context, packageName) },
             title = title,
             subtitle = subtitle,
             position = position,
@@ -93,16 +102,61 @@ object WatchHistory {
         val snapshot = items
         val file = store(context)
         io.execute {
-            if (bitmap != null && !finished) saveArt(bitmap, artFile)
-            if (finished) artFile.delete()
-            file.writeText(encode(snapshot))
+            try {
+                if (finished) {
+                    artFile.delete()
+                    artPrints.remove(key)
+                } else if (bitmap != null) {
+                    val print = fingerprint(bitmap)
+                    if (!artFile.exists() || artPrints[key] != print) {
+                        saveArt(bitmap, artFile)
+                        artPrints[key] = print
+                    }
+                }
+                write(file, snapshot)
+                pruneArt(artDir, snapshot)
+            } catch (_: Exception) {
+            }
         }
     }
 
     fun forget(context: Context, key: String) {
         items = items.filter { it.key != key }
         val snapshot = items
-        io.execute { store(context).writeText(encode(snapshot)) }
+        val file = store(context)
+        val artDir = File(context.filesDir, "art")
+        io.execute {
+            try {
+                write(file, snapshot)
+                pruneArt(artDir, snapshot)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun write(file: File, snapshot: List<Watched>) {
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(encode(snapshot).toByteArray())
+            atomic.finishWrite(stream)
+        } catch (e: IOException) {
+            atomic.failWrite(stream)
+            throw e
+        }
+    }
+
+    private fun pruneArt(directory: File, snapshot: List<Watched>) {
+        val referenced = snapshot.mapNotNullTo(HashSet()) { it.art?.let(::File)?.name }
+        directory.listFiles()?.forEach { if (it.name !in referenced) it.delete() }
+    }
+
+    private fun fingerprint(bitmap: Bitmap): Int {
+        val sample = Bitmap.createScaledBitmap(bitmap, 8, 8, true)
+        val pixels = IntArray(64)
+        sample.getPixels(pixels, 0, 8, 0, 0, 8, 8)
+        if (sample !== bitmap) sample.recycle()
+        return 31 * (31 * bitmap.width + bitmap.height) + pixels.contentHashCode()
     }
 
     private fun currentPosition(state: PlaybackState): Long {
@@ -113,16 +167,21 @@ object WatchHistory {
     }
 
     private fun saveArt(bitmap: Bitmap, file: File) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            val scale = (480f / bitmap.width).coerceAtMost(1f)
-            val scaled = if (scale < 1f) {
-                Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
-            } else {
-                bitmap
-            }
-            file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+        val directory = file.parentFile ?: return
+        directory.mkdirs()
+        val scale = (480f / bitmap.width).coerceAtMost(1f)
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+        } else {
+            bitmap
         }
+        val temp = File(directory, file.name + ".tmp")
+        try {
+            temp.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+        }
+        if (!temp.renameTo(file)) temp.delete()
     }
 
     private fun store(context: Context) = File(context.filesDir, "watch.json")

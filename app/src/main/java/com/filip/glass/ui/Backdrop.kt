@@ -3,7 +3,6 @@ package com.filip.glass.ui
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
-import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
@@ -28,13 +27,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -51,7 +53,10 @@ import com.filip.glass.Weather
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -61,12 +66,24 @@ val LocalEffects = compositionLocalOf { Effects.Full }
 
 private val shadersSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+private const val BLUR_SCALE = 4f
+
+private val backdropBlur = BlurEffect(22f / BLUR_SCALE, 22f / BLUR_SCALE, TileMode.Clamp)
+
 @Composable
-fun BackdropSource(layer: GraphicsLayer, content: @Composable () -> Unit) {
+fun BackdropSource(layer: GraphicsLayer, blurred: GraphicsLayer, content: @Composable () -> Unit) {
+    val liquid = shadersSupported && LocalEffects.current == Effects.Full
     Box(
         Modifier.fillMaxSize().drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
             drawLayer(layer)
+            if (liquid) {
+                val reduced = IntSize(ceil(size.width / BLUR_SCALE).toInt(), ceil(size.height / BLUR_SCALE).toInt())
+                blurred.renderEffect = backdropBlur
+                blurred.record(reduced) {
+                    scale(1f / BLUR_SCALE, 1f / BLUR_SCALE, Offset.Zero) { drawLayer(layer) }
+                }
+            }
         },
     ) {
         content()
@@ -80,31 +97,43 @@ fun Modifier.liquidBackdrop(radius: Dp): Modifier {
     return liquid(source, radius)
 }
 
+private class PanelGeometry {
+    var size = IntSize.Zero
+    var radius = -1f
+}
+
+private var refractionShader: RuntimeShader? = null
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun refraction(): RuntimeShader =
+    refractionShader ?: RuntimeShader(REFRACTION_SHADER).also { refractionShader = it }
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun Modifier.liquid(source: GraphicsLayer, radius: Dp): Modifier {
     val panel = rememberGraphicsLayer()
-    val shader = remember { RuntimeShader(REFRACTION_SHADER) }
+    val geometry = remember { PanelGeometry() }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    var effectSize by remember { mutableStateOf(IntSize.Zero) }
     return this
         .onGloballyPositioned { origin = it.positionInRoot() }
         .drawBehind {
             val current = IntSize(size.width.toInt(), size.height.toInt())
             if (current.width <= 0 || current.height <= 0) return@drawBehind
-            if (current != effectSize) {
-                effectSize = current
-                val radiusPx = min(radius.toPx(), size.minDimension / 2f)
+            val radiusPx = min(radius.toPx(), size.minDimension / 2f)
+            if (current != geometry.size || radiusPx != geometry.radius) {
+                geometry.size = current
+                geometry.radius = radiusPx
+                val shader = refraction()
                 shader.setFloatUniform("size", size.width, size.height)
                 shader.setFloatUniform("radius", radiusPx)
                 shader.setFloatUniform("depth", max(6f, min(size.minDimension * 0.32f, 26.dp.toPx())))
-                val blur = RenderEffect.createBlurEffect(22f, 22f, Shader.TileMode.CLAMP)
-                val refraction = RenderEffect.createRuntimeShaderEffect(shader, "content")
-                panel.renderEffect = RenderEffect.createChainEffect(refraction, blur).asComposeRenderEffect()
+                panel.renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
             }
             val offset = origin
             panel.record(current) {
-                translate(-offset.x, -offset.y) { drawLayer(source) }
+                translate(-offset.x, -offset.y) {
+                    scale(BLUR_SCALE, BLUR_SCALE, Offset.Zero) { drawLayer(source) }
+                }
             }
             drawLayer(panel)
         }
@@ -159,12 +188,12 @@ private fun AtmosphereLayer(theme: Theme, weather: Weather?, accent: Color?, ani
     LaunchedEffect(animate) {
         if (!animate) return@LaunchedEffect
         var last = 0L
-        val start = System.currentTimeMillis() % 1_000_000L
+        val start = System.currentTimeMillis() % TIME_WRAP_MS
         while (true) {
             withFrameMillis { frame ->
                 if (frame - last >= 33L) {
                     last = frame
-                    time = (start + frame) / 1000f
+                    time = ((start + frame) % TIME_WRAP_MS) / 1000f
                 }
             }
         }
@@ -181,7 +210,7 @@ private fun AtmosphereLayer(theme: Theme, weather: Weather?, accent: Color?, ani
                 },
         ) {
             shader.setFloatUniform("resolution", size.width, size.height)
-            shader.setFloatUniform("time", time % 10_000f)
+            shader.setFloatUniform("time", time)
             shader.setFloatUniform("weather", kind)
             shader.setFloatUniform("daylight", light.daylight)
             shader.setFloatUniform("golden", light.golden)
@@ -195,14 +224,21 @@ private fun AtmosphereLayer(theme: Theme, weather: Weather?, accent: Color?, ani
     }
 }
 
+private const val TIME_WRAP_MS = 10_000_000L
+
 object ContentColor {
-    private val cache = android.util.LruCache<ImageBitmap, Color>(32)
+    private val cache = Collections.synchronizedMap(WeakHashMap<ImageBitmap, Color>())
 
     fun of(image: ImageBitmap): Color? {
-        cache.get(image)?.let { return it }
+        cache[image]?.let { return it }
         val source = image.asAndroidBitmap()
-        val bitmap = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
+        val bitmap = if (source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        } else {
+            source
+        }
         val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
+        if (bitmap !== source && bitmap !== small) bitmap.recycle()
         var best = 0f
         var red = 0f
         var green = 0f
@@ -222,9 +258,10 @@ object ContentColor {
                 weight += score
             }
         }
+        if (small !== source) small.recycle()
         if (weight <= 0f || best < 0.2f) return null
         val color = Color(red / weight / 255f, green / weight / 255f, blue / weight / 255f)
-        cache.put(image, color)
+        cache[image] = color
         return color
     }
 }

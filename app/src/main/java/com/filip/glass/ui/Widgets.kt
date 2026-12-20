@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -38,10 +40,8 @@ import com.filip.glass.weatherText
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.getDefault())
 
 @Composable
 fun Clock(modifier: Modifier = Modifier) {
@@ -51,10 +51,12 @@ fun Clock(modifier: Modifier = Modifier) {
             delay(60_000L - System.currentTimeMillis() % 60_000L)
         }
     }
+    val locale = LocalConfiguration.current.locales[0]
+    val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEEE, d. MMMM", locale) }
     Column(modifier) {
         Label(now.format(timeFormat), 46.sp, weight = FontWeight.Light)
         Label(
-            now.format(dateFormat).replaceFirstChar { it.titlecase(Locale.getDefault()) },
+            now.format(dateFormat).replaceFirstChar { it.titlecase(locale) },
             14.sp,
             color = Palette.muted,
         )

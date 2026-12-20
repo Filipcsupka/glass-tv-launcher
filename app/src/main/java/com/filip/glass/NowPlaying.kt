@@ -2,6 +2,7 @@ package com.filip.glass
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -15,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.util.concurrent.Executors
+import kotlin.math.max
 
 class MediaListener : NotificationListenerService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -37,9 +40,10 @@ class MediaListener : NotificationListenerService() {
         val sessions = getSystemService(MediaSessionManager::class.java)
         manager = sessions
         val component = ComponentName(this, MediaListener::class.java)
-        runCatching {
+        try {
             sessions.addOnActiveSessionsChangedListener(sessionsChanged, component, handler)
             track(sessions.getActiveSessions(component))
+        } catch (_: RuntimeException) {
         }
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, 30_000L)
@@ -47,7 +51,10 @@ class MediaListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         handler.removeCallbacks(tick)
-        runCatching { manager?.removeOnActiveSessionsChangedListener(sessionsChanged) }
+        try {
+            manager?.removeOnActiveSessionsChangedListener(sessionsChanged)
+        } catch (_: RuntimeException) {
+        }
         tracked.values.forEach { (controller, callback) -> controller.unregisterCallback(callback) }
         tracked.clear()
     }
@@ -97,8 +104,10 @@ class NowPlaying(private val context: Context) {
     private val listener = ComponentName(context, MediaListener::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
-    private var artSource: android.graphics.Bitmap? = null
     private var art: ImageBitmap? = null
+    private val worker = Executors.newSingleThreadExecutor()
+    private var artSource: Bitmap? = null
+    private val labels = HashMap<String, String>()
 
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
@@ -111,14 +120,18 @@ class NowPlaying(private val context: Context) {
     }
 
     fun start() {
-        runCatching {
+        try {
             manager.addOnActiveSessionsChangedListener(sessionsChanged, listener, handler)
             select(sessions())
+        } catch (_: RuntimeException) {
         }
     }
 
     fun stop() {
-        runCatching { manager.removeOnActiveSessionsChangedListener(sessionsChanged) }
+        try {
+            manager.removeOnActiveSessionsChangedListener(sessionsChanged)
+        } catch (_: RuntimeException) {
+        }
         controller?.unregisterCallback(callback)
         controller = null
     }
@@ -164,23 +177,47 @@ class NowPlaying(private val context: Context) {
         val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        if (bitmap !== artSource) {
-            artSource = bitmap
-            art = bitmap?.asImageBitmap()
-        }
+        requestArt(bitmap)
         track = Track(
             title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
                 ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty(),
             artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty(),
-            source = appLabel(active.packageName),
+            source = labels.getOrPut(active.packageName) { appLabel(active.packageName) },
             art = art,
             playing = active.playbackState?.state == PlaybackState.STATE_PLAYING,
         )
+    }
+
+    private fun requestArt(bitmap: Bitmap?) {
+        worker.execute {
+            val previous = artSource
+            if (bitmap === previous || (bitmap != null && previous != null && runCatching { bitmap.sameAs(previous) }.getOrDefault(false))) {
+                return@execute
+            }
+            artSource = bitmap
+            val scaled = bitmap?.let { runCatching { thumbnail(it) }.getOrNull() }
+            handler.post {
+                art = scaled
+                track = track?.copy(art = scaled)
+            }
+        }
+    }
+
+    private fun thumbnail(bitmap: Bitmap): ImageBitmap {
+        val scale = ART_SIZE / max(bitmap.width, bitmap.height).toFloat()
+        if (scale >= 1f) return bitmap.asImageBitmap()
+        val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, width, height, true).asImageBitmap()
     }
 
     private fun appLabel(packageName: String): String = runCatching {
         val packages = context.packageManager
         packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
     }.getOrDefault(packageName)
+
+    private companion object {
+        const val ART_SIZE = 320f
+    }
 }

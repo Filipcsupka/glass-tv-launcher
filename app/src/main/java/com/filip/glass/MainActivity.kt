@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
             },
         )
         setContent { HomeScreen(model) }
+        window.setBackgroundDrawable(null)
     }
 
     override fun onNewIntent(intent: Intent) {

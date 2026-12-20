@@ -2,6 +2,7 @@ package com.filip.glass.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,6 +78,14 @@ private sealed interface Hero {
 }
 
 private val heroTime = DateTimeFormatter.ofPattern("HH:mm")
+
+private val Hero.key: String
+    get() = when (this) {
+        Hero.Greeting -> ""
+        is Hero.Continue -> "watch:${item.key}"
+        is Hero.Feature -> "release:${release.id}"
+        is Hero.App -> tile.key
+    }
 
 private fun currentHero(model: HomeModel): Hero {
     val watching = WatchHistory.items
@@ -137,7 +145,11 @@ fun SpotlightScreen(model: HomeModel) {
 private fun HeroBackdrop(hero: Hero) {
     val backdrop = Palette.backdrop
     Box(Modifier.fillMaxSize()) {
-        Crossfade(targetState = hero, animationSpec = tween(380), label = "hero") { current ->
+        updateTransition(hero, label = "hero").Crossfade(
+            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).fillMaxHeight(0.86f),
+            animationSpec = tween(380),
+            contentKey = { it.key },
+        ) { current ->
             Box(Modifier.fillMaxSize()) {
                 when (current) {
                     is Hero.Feature -> {
@@ -193,28 +205,28 @@ private fun HeroBackdrop(hero: Hero) {
             }
         }
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    0f to backdrop.copy(alpha = 0.78f),
-                    0.42f to backdrop.copy(alpha = 0.30f),
-                    0.65f to Color.Transparent,
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .background(
+                    Brush.horizontalGradient(
+                        0f to backdrop.copy(alpha = 0.78f),
+                        0.42f to backdrop.copy(alpha = 0.30f),
+                        0.65f to Color.Transparent,
+                    ),
+                )
+                .background(
+                    Brush.verticalGradient(
+                        0.55f to Color.Transparent,
+                        1f to backdrop.copy(alpha = 0.80f),
+                    ),
                 ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.55f to Color.Transparent,
-                    1f to backdrop.copy(alpha = 0.80f),
-                ),
-            ),
         )
     }
 }
 
 private fun Modifier.heroArea(): Modifier = this
-    .fillMaxWidth(0.74f)
-    .fillMaxHeight(0.86f)
+    .fillMaxSize()
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -303,7 +315,7 @@ private fun MediaPill(model: HomeModel) {
 
 @Composable
 private fun HeroText(hero: Hero, model: HomeModel) {
-    Crossfade(targetState = hero, animationSpec = tween(260), label = "heroText") { current ->
+    updateTransition(hero, label = "heroText").Crossfade(animationSpec = tween(260), contentKey = { it.key }) { current ->
         Column(Modifier.fillMaxWidth(0.55f)) {
             when (current) {
                 is Hero.Continue -> {
@@ -429,8 +441,7 @@ private fun ContinueRow(model: HomeModel, items: List<Watched>, onFocus: (Watche
     LaunchedEffect(model.focusRequest) {
         val target = model.focusRequest.key.removePrefix("watch:")
         if (!model.focusRequest.key.startsWith("watch:")) return@LaunchedEffect
-        withFrameNanos { }
-        requesters[target]?.let { runCatching { it.requestFocus() } }
+        requestFocusWhenReady { requesters[target] }
     }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -447,7 +458,7 @@ private fun ContinueRow(model: HomeModel, items: List<Watched>, onFocus: (Watche
                 modifier = Modifier
                     .width(300.dp)
                     .height(66.dp)
-                    .focusRequester(requesters.getOrPut(item.key) { FocusRequester() })
+                    .focusRequester(rememberRequester(requesters, item.key))
                     .onFocusChanged { if (it.isFocused) onFocus(item) },
             ) {
                 Row(Modifier.fillMaxSize().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -524,7 +535,7 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                 radius = PILL_RADIUS,
                 focusedScale = if (moving) 1.12f else 1.08f,
                 modifier = Modifier
-                    .focusRequester(requesters.getOrPut(tile.key) { FocusRequester() })
+                    .focusRequester(rememberRequester(requesters, tile.key))
                     .onFocusChanged { if (it.isFocused) onFocus(tile) }
                     .onPreviewKeyEvent { event ->
                         if (!moving) return@onPreviewKeyEvent false
@@ -588,10 +599,8 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
     }
     LaunchedEffect(model.focusRequest) {
         val target = model.focusRequest.key
-        if (target.isEmpty()) return@LaunchedEffect
-        withFrameNanos { }
-        val requester = if (target == ADD_KEY) addRequester else requesters[target]
-        requester?.let { runCatching { it.requestFocus() } }
+        if (target.isEmpty() || target.startsWith("watch:")) return@LaunchedEffect
+        requestFocusWhenReady { if (target == ADD_KEY) addRequester else requesters[target] }
     }
 }
 
