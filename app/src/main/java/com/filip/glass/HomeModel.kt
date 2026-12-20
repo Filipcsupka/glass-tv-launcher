@@ -12,7 +12,6 @@ import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,15 +62,13 @@ class HomeModel(private val context: Context) {
         private set
     var themeId by mutableStateOf(store.theme)
         private set
-    var effects by mutableStateOf(store.effects)
-        private set
-    var resumed by mutableStateOf(false)
-        private set
+    private var resumed = false
     var heroKey by mutableStateOf<String?>(null)
-    var heroColor by mutableStateOf<Color?>(null)
-    var weather by mutableStateOf<Weather?>(null)
+    var weather by mutableStateOf(store.weatherJson?.let(WeatherApi::parse))
         private set
     var releases by mutableStateOf<List<Release>>(emptyList())
+        private set
+    var privacy by mutableStateOf<Privacy?>(null)
         private set
     var sheet by mutableStateOf<Sheet?>(null)
     var menuFor by mutableStateOf<String?>(null)
@@ -81,11 +78,8 @@ class HomeModel(private val context: Context) {
         private set
 
     private val restored = scope.launch {
-        val cached = withContext(Dispatchers.Default) {
-            store.weatherJson?.let(WeatherApi::parse) to store.releasesJson?.let(Releases::decode).orEmpty()
-        }
-        if (weather == null) weather = cached.first
-        if (releases.isEmpty()) releases = cached.second
+        val cached = withContext(Dispatchers.Default) { store.releasesJson?.let(Releases::decode).orEmpty() }
+        if (releases.isEmpty()) releases = cached
     }
 
     fun resume() {
@@ -94,6 +88,7 @@ class HomeModel(private val context: Context) {
         nowPlaying.start()
         catalogJob?.cancel()
         refreshJob?.cancel()
+        scope.launch { privacy = withContext(Dispatchers.IO) { Privacy.read(context) } }
         refreshJob = scope.launch {
             loadCatalog()
             restored.join()
@@ -127,6 +122,7 @@ class HomeModel(private val context: Context) {
 
     fun close() {
         pause()
+        nowPlaying.close()
         scope.cancel()
     }
 
@@ -219,15 +215,10 @@ class HomeModel(private val context: Context) {
         focus(key)
     }
 
-    fun updateLayout(value: Layout) {
+    fun updateLayout(value: Layout, keepFocus: Boolean = false) {
         layout = value
         store.layout = value
-        focus(initialFocus())
-    }
-
-    fun updateEffects(value: Effects) {
-        effects = value
-        store.effects = value
+        focus(if (keepFocus) "" else initialFocus())
     }
 
     fun updateTheme(id: String) {

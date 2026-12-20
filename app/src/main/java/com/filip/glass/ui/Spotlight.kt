@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,8 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -102,40 +98,32 @@ private val playStationBlue = Color(0xFF0070D1)
 
 @Composable
 fun SpotlightBackdrop(model: HomeModel) {
-    val hero = currentHero(model)
-    val image = when (hero) {
-        is Hero.Feature -> rememberRemoteImage(hero.release.backdropLarge, 1280)
-        is Hero.Continue -> rememberLocalImage(hero.item.art, hero.item.updated / 60_000L)
-        is Hero.App -> if (hero.tile.isPlayStation) null else rememberArt(hero.tile)?.bitmap
-        Hero.Greeting -> null
-    }
-    val extracted = rememberContentColor(image)
-    val color = if (hero is Hero.App && hero.tile.isPlayStation) playStationBlue else extracted
-    LaunchedEffect(color, hero is Hero.Greeting) {
-        model.heroColor = color
-    }
-    HeroBackdrop(hero)
+    HeroBackdrop(currentHero(model))
 }
 
 @Composable
-fun SpotlightScreen(model: HomeModel) {
+fun SpotlightScreen(model: HomeModel, modifier: Modifier = Modifier) {
     val watching = WatchHistory.items
     val hero = currentHero(model)
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 26.dp)) {
-            SpotlightTopBar(model)
+    val terminal = Palette.terminal
+    Box(modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = if (terminal) 24.dp else 48.dp, vertical = if (terminal) 16.dp else 26.dp),
+        ) {
+            if (!terminal) SpotlightTopBar(model)
             Spacer(Modifier.weight(1f))
             HeroText(hero, model)
             Spacer(Modifier.height(20.dp))
             if (watching.isNotEmpty()) {
-                SectionTitle("Continue watching", "${watching.size}")
+                SectionTitle("Continue watching", "~/continue", "${watching.size}")
                 ContinueRow(model, watching) { model.heroKey = "watch:${it.key}" }
                 Spacer(Modifier.height(14.dp))
             } else if (model.releases.isNotEmpty()) {
-                SectionTitle("New on your apps")
+                SectionTitle("New on your apps", "~/new")
                 ReleaseRow(model) { model.heroKey = "release:${it.id}" }
                 Spacer(Modifier.height(18.dp))
             }
+            if (terminal) SectionTitle("Apps", "~/apps", "${model.pinned.size}")
             AppRow(model) { model.heroKey = it.key }
         }
     }
@@ -164,7 +152,6 @@ private fun HeroBackdrop(hero: Hero) {
                         }
                     }
                     is Hero.App -> {
-                        val art = rememberArt(current.tile)
                         if (current.tile.isPlayStation) {
                             Box(
                                 Modifier
@@ -175,17 +162,6 @@ private fun HeroBackdrop(hero: Hero) {
                                             listOf(Color(0xFF00439C), playStationBlue, Color(0xFF00A3E8)),
                                         ),
                                     ),
-                            )
-                        } else if (art != null) {
-                            Image(
-                                art.bitmap,
-                                null,
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .heroArea()
-                                    .blur(28.dp)
-                                    .alpha(0.75f),
-                                contentScale = ContentScale.Crop,
                             )
                         }
                     }
@@ -205,22 +181,21 @@ private fun HeroBackdrop(hero: Hero) {
             }
         }
         Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .background(
-                    Brush.horizontalGradient(
-                        0f to backdrop.copy(alpha = 0.78f),
-                        0.42f to backdrop.copy(alpha = 0.30f),
-                        0.65f to Color.Transparent,
-                    ),
-                )
-                .background(
-                    Brush.verticalGradient(
-                        0.55f to Color.Transparent,
-                        1f to backdrop.copy(alpha = 0.80f),
-                    ),
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    0f to backdrop.copy(alpha = 0.78f),
+                    0.42f to backdrop.copy(alpha = 0.30f),
+                    0.65f to Color.Transparent,
                 ),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.55f to Color.Transparent,
+                    1f to backdrop.copy(alpha = 0.80f),
+                ),
+            ),
         )
     }
 }
@@ -264,7 +239,7 @@ private fun SpotlightTopBar(model: HomeModel) {
             }
             Label(now.format(heroTime), 26.sp, weight = FontWeight.Medium)
             model.weather?.let { weather ->
-                GlassSurface(onClick = { model.sheet = Sheet.Weather }, shape = PillShape, liquid = true, radius = PILL_RADIUS) {
+                GlassSurface(onClick = { model.sheet = Sheet.Weather }, shape = PillShape) {
                     Row(
                         Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -276,27 +251,20 @@ private fun SpotlightTopBar(model: HomeModel) {
                 }
             }
         }
-        Row(
-            Modifier.align(Alignment.CenterEnd).glassPanel(PillShape, radius = PILL_RADIUS).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.accent))
-            Label("No ads · No tracking", 12.sp, color = Palette.muted)
-        }
+        model.privacy?.let { PrivacyChip(it, Modifier.align(Alignment.CenterEnd)) }
     }
 }
 
 @Composable
 private fun MediaPill(model: HomeModel) {
     val track = model.nowPlaying.track ?: return
-    GlassSurface(onClick = { model.nowPlaying.toggle() }, shape = PillShape, liquid = true, radius = PILL_RADIUS) {
+    GlassSurface(onClick = { model.nowPlaying.toggle() }, shape = PillShape) {
         Row(
             Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.size(28.dp).clip(CircleShape).background(Palette.glass), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp).clip(RoundShape).background(Palette.glass), contentAlignment = Alignment.Center) {
                 val art = track.art
                 if (art != null) {
                     Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -315,12 +283,14 @@ private fun MediaPill(model: HomeModel) {
 
 @Composable
 private fun HeroText(hero: Hero, model: HomeModel) {
+    val theme = Palette
+    val kicker: (String) -> String = { if (theme.terminal) "$ ${it.lowercase()}" else it }
     updateTransition(hero, label = "heroText").Crossfade(animationSpec = tween(260), contentKey = { it.key }) { current ->
         Column(Modifier.fillMaxWidth(0.55f)) {
             when (current) {
                 is Hero.Continue -> {
                     val item = current.item
-                    Label("CONTINUE ON ${item.app.uppercase()}", 12.sp, color = Palette.accent, weight = FontWeight.Bold)
+                    Label(kicker("CONTINUE ON ${item.app.uppercase()}"), 12.sp, color = Palette.accent, weight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     HeroTitle(item.title)
                     if (item.subtitle.isNotBlank()) {
@@ -340,7 +310,7 @@ private fun HeroText(hero: Hero, model: HomeModel) {
                 }
                 is Hero.Feature -> {
                     val release = current.release
-                    Label("NEW ON ${release.provider.uppercase()}", 12.sp, color = Palette.accent, weight = FontWeight.Bold)
+                    Label(kicker("NEW ON ${release.provider.uppercase()}"), 12.sp, color = Palette.accent, weight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     HeroTitle(release.title)
                     Spacer(Modifier.height(8.dp))
@@ -358,14 +328,14 @@ private fun HeroText(hero: Hero, model: HomeModel) {
                 }
                 is Hero.App -> {
                     val tile = current.tile
-                    Label(if (tile.isInput) "SWITCH TO" else "OPEN", 12.sp, color = Palette.accent, weight = FontWeight.Bold)
+                    Label(kicker(if (tile.isInput) "SWITCH TO" else "OPEN"), 12.sp, color = Palette.accent, weight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     HeroTitle(if (tile.isPlayStation) "PS5" else tile.label, italic = tile.isPlayStation)
                     Spacer(Modifier.height(8.dp))
                     Label(
                         when {
                             tile.isInput -> listOfNotNull(tile.label, tile.port).joinToString(" · ")
-                            else -> "Press OK to open · hold OK to move or remove"
+                            else -> theme.lower("Press OK to open · hold OK to move or remove")
                         },
                         14.sp,
                         color = Palette.muted,
@@ -374,11 +344,13 @@ private fun HeroText(hero: Hero, model: HomeModel) {
                 Hero.Greeting -> {
                     val hour = LocalTime.now().hour
                     Label(
-                        when (hour) {
-                            in 5..11 -> "GOOD MORNING"
-                            in 12..17 -> "GOOD AFTERNOON"
-                            else -> "GOOD EVENING"
-                        },
+                        kicker(
+                            when (hour) {
+                                in 5..11 -> "GOOD MORNING"
+                                in 12..17 -> "GOOD AFTERNOON"
+                                else -> "GOOD EVENING"
+                            },
+                        ),
                         12.sp,
                         color = Palette.accent,
                         weight = FontWeight.Bold,
@@ -388,11 +360,13 @@ private fun HeroText(hero: Hero, model: HomeModel) {
                     Spacer(Modifier.height(8.dp))
                     val weather = model.weather
                     Label(
-                        if (weather != null) {
-                            "${weather.temp}° · ${weatherText(weather.code)} · H ${weather.max}°  L ${weather.min}°"
-                        } else {
-                            "Pick something to watch"
-                        },
+                        Palette.lower(
+                            if (weather != null) {
+                                "${weather.temp}° · ${weatherText(weather.code)} · H ${weather.max}°  L ${weather.min}°"
+                            } else {
+                                "Pick something to watch"
+                            },
+                        ),
                         14.sp,
                         color = Palette.muted,
                     )
@@ -405,7 +379,7 @@ private fun HeroText(hero: Hero, model: HomeModel) {
 @Composable
 private fun HeroTitle(text: String, italic: Boolean = false) {
     Text(
-        text = text.uppercase(),
+        text = if (Palette.terminal) text.lowercase() else text.uppercase(),
         color = Palette.text,
         fontSize = if (text.length > 18) 40.sp else 54.sp,
         lineHeight = if (text.length > 18) 42.sp else 54.sp,
@@ -417,9 +391,15 @@ private fun HeroTitle(text: String, italic: Boolean = false) {
 }
 
 @Composable
-private fun SectionTitle(text: String, detail: String? = null) {
+private fun SectionTitle(text: String, path: String, detail: String? = null) {
+    val terminal = Palette.terminal
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Label(text, 13.sp, weight = FontWeight.SemiBold, color = Palette.text)
+        Label(
+            if (terminal) path else text,
+            13.sp,
+            weight = if (terminal) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (terminal) Palette.accent else Palette.text,
+        )
         detail?.let {
             Spacer(Modifier.width(10.dp))
             Label(it, 12.sp, color = Palette.faint)
@@ -451,10 +431,8 @@ private fun ContinueRow(model: HomeModel, items: List<Watched>, onFocus: (Watche
             GlassSurface(
                 onClick = { model.openPackage(item.packageName) },
                 onLongClick = { model.forgetWatched(item.key) },
-                shape = RoundedCornerShape(18.dp),
+                shape = Palette.shape(18.dp),
                 focusedScale = 1.05f,
-                liquid = true,
-                radius = 18.dp,
                 modifier = Modifier
                     .width(300.dp)
                     .height(66.dp)
@@ -462,7 +440,7 @@ private fun ContinueRow(model: HomeModel, items: List<Watched>, onFocus: (Watche
                     .onFocusChanged { if (it.isFocused) onFocus(item) },
             ) {
                 Row(Modifier.fillMaxSize().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(92.dp).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Palette.glass)) {
+                    Box(Modifier.width(92.dp).fillMaxHeight().clip(Palette.shape(12.dp)).background(Palette.glass)) {
                         rememberLocalImage(item.art, item.updated / 60_000L)?.let {
                             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         }
@@ -475,7 +453,7 @@ private fun ContinueRow(model: HomeModel, items: List<Watched>, onFocus: (Watche
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Label(item.title, 14.sp, weight = FontWeight.SemiBold)
+                        FocusLabel(item.title, 14.sp, weight = FontWeight.SemiBold, lower = false)
                         Label(item.subtitle.ifBlank { item.app }, 11.sp, color = Palette.muted)
                     }
                 }
@@ -493,21 +471,19 @@ private fun ReleaseRow(model: HomeModel, onFocus: (Release) -> Unit) {
         items(model.releases, key = { it.id }) { release ->
             GlassSurface(
                 onClick = { model.openRelease(release) },
-                shape = RoundedCornerShape(18.dp),
+                shape = Palette.shape(18.dp),
                 focusedScale = 1.05f,
-                liquid = true,
-                radius = 18.dp,
                 modifier = Modifier.width(300.dp).height(66.dp).onFocusChanged { if (it.isFocused) onFocus(release) },
             ) {
                 Row(Modifier.fillMaxSize().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(92.dp).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Palette.glass)) {
+                    Box(Modifier.width(92.dp).fillMaxHeight().clip(Palette.shape(12.dp)).background(Palette.glass)) {
                         rememberRemoteImage(release.backdropSmall, 300)?.let {
                             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Label(release.title, 14.sp, weight = FontWeight.SemiBold)
+                        FocusLabel(release.title, 14.sp, weight = FontWeight.SemiBold, lower = false)
                         Label("${release.provider} · ${release.kind}", 11.sp, color = Palette.muted)
                     }
                 }
@@ -531,8 +507,6 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                 onLongClick = { model.menuFor = tile.key },
                 shape = PillShape,
                 selected = moving,
-                liquid = true,
-                radius = PILL_RADIUS,
                 focusedScale = if (moving) 1.12f else 1.08f,
                 modifier = Modifier
                     .focusRequester(rememberRequester(requesters, tile.key))
@@ -553,12 +527,12 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                     },
             ) {
                 Row(
-                    Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.padding(start = 6.dp, end = chipEnd(), top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (Palette.terminal) 4.dp else 10.dp),
                 ) {
                     AppBadge(tile)
-                    Label(tile.label, 14.sp, weight = FontWeight.Medium)
+                    FocusLabel(tile.label, 14.sp, weight = FontWeight.Medium)
                 }
             }
         }
@@ -567,18 +541,16 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                 onClick = { model.sheet = Sheet.AllApps },
                 shape = PillShape,
                 focusedScale = 1.08f,
-                liquid = true,
-                radius = PILL_RADIUS,
             ) {
                 Row(
-                    Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.padding(start = 6.dp, end = chipEnd(), top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (Palette.terminal) 4.dp else 10.dp),
                 ) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(Palette.glass), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(32.dp).clip(RoundShape).background(Palette.glass), contentAlignment = Alignment.Center) {
                         Label("⋮⋮", 11.sp, color = Palette.muted)
                     }
-                    Label("All apps", 14.sp, weight = FontWeight.Medium)
+                    FocusLabel("All apps", 14.sp, weight = FontWeight.Medium)
                 }
             }
         }
@@ -587,8 +559,6 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
                 onClick = { model.sheet = Sheet.Add },
                 shape = PillShape,
                 focusedScale = 1.08f,
-                liquid = true,
-                radius = PILL_RADIUS,
                 modifier = Modifier.focusRequester(addRequester),
             ) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -605,8 +575,11 @@ private fun AppRow(model: HomeModel, onFocus: (Tile) -> Unit) {
 }
 
 @Composable
+private fun chipEnd() = if (Palette.terminal) 8.dp else 16.dp
+
+@Composable
 private fun AppBadge(tile: Tile) {
-    val modifier = Modifier.size(32.dp).clip(CircleShape)
+    val modifier = Modifier.size(32.dp).clip(RoundShape)
     when {
         tile.isPlayStation -> Box(
             modifier.background(Brush.linearGradient(listOf(Color(0xFF00439C), Color(0xFF00A3E8)))),

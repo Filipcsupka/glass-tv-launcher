@@ -8,7 +8,7 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 | | |
 |---|---|
 | Package | `com.filip.glass` |
-| Target | Google TV, Android 12 or later; shader effects need Android 13 |
+| Target | Google TV, Android 12 or later |
 | Stack | Kotlin, Jetpack Compose for TV |
 
 ## What it does
@@ -16,14 +16,14 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 | Feature | Detail |
 |---|---|
 | Layouts | Spotlight (hero and rows), Dashboard, Minimal, Sidebar |
-| Themes | Glass |
-| Effects | Shader wallpaper with live weather, daylight and artwork colors; liquid-glass panels. Full, Lite (no liquid glass) or Off (static) |
+| Themes | Glass, Omarchy |
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Records title, episode, art and progress from media sessions, stored on the TV |
 | New on your apps | Recent Netflix, Disney+, Max and Prime Video titles in SK from TMDB |
 | Weather | Open-Meteo forecast for Košice, opened from the weather chip |
 | Now playing | Track, art and play/pause/skip for any media app |
 | HDMI | Switch to an input; a PlayStation on CEC gets its own tile |
+| Privacy | Shield chip counting how many of the `scripts/debloat.sh` apps are disabled |
 
 Continue watching only lists what was played after the launcher was installed, and only from
 apps that publish media session metadata. Google TV's own Continue watching row comes from
@@ -39,6 +39,7 @@ app/src/main/java/com/filip/glass/
   WatchHistory.kt   local Continue watching list
   Weather.kt        Open-Meteo client
   Releases.kt       TMDB client
+  Privacy.kt        how many debloat.sh apps are disabled, for the privacy chip
   ui/               screens, widgets and themes
 scripts/
   install.sh        build, install, grant media access, compile profile

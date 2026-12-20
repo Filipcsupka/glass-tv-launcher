@@ -19,20 +19,20 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 
 object RemoteImages {
     private const val MAX_FILES = 80
+    private const val LOCK_STRIPES = 32
     private val memory = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.asAndroidBitmap().byteCount
     }
-    private val locks = ConcurrentHashMap<String, Any>()
+    private val locks = Array(LOCK_STRIPES) { Any() }
 
     fun cached(url: String): ImageBitmap? = memory.get(url)
 
     fun load(context: Context, url: String, maxWidth: Int): ImageBitmap? {
         memory.get(url)?.let { return it }
-        synchronized(locks.getOrPut(url) { Any() }) {
+        synchronized(locks[Math.floorMod(url.hashCode(), LOCK_STRIPES)]) {
             memory.get(url)?.let { return it }
             val directory = File(context.cacheDir, "images").apply { mkdirs() }
             val file = File(directory, digest(url))
@@ -101,6 +101,7 @@ object RemoteImages {
 fun rememberRemoteImage(url: String?, maxWidth: Int): ImageBitmap? {
     val context = LocalContext.current
     val image by produceState(url?.let { RemoteImages.cached(it) }, url) {
+        value = url?.let { RemoteImages.cached(it) }
         if (url != null && value == null) {
             value = withContext(Dispatchers.IO) { runCatching { RemoteImages.load(context, url, maxWidth) }.getOrNull() }
         }

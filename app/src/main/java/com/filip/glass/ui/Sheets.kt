@@ -2,7 +2,6 @@ package com.filip.glass.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +28,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.filip.glass.Effects
 import com.filip.glass.HomeModel
 import com.filip.glass.Layout
 import com.filip.glass.WidgetSize
@@ -52,10 +49,10 @@ fun TileMenu(model: HomeModel, key: String) {
     val first = remember { FocusRequester() }
     GlassDialog(onDismiss = { model.menuFor = null }) {
         Column(
-            Modifier.width(320.dp).glassPanel(fill = Palette.sheet).padding(24.dp),
+            Modifier.width(320.dp).sheetPanel().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Label(tile.label, 20.sp, weight = FontWeight.SemiBold)
+            Label(Palette.lower(tile.label), 20.sp, weight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             MenuItem("Move", Modifier.focusRequester(first)) { model.startMove(key) }
             MenuItem("Remove from home") { model.unpin(key) }
@@ -68,7 +65,7 @@ fun TileMenu(model: HomeModel, key: String) {
 @Composable
 private fun MenuItem(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     GlassSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), focusedScale = 1.03f) {
-        Label(text, 15.sp, weight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
+        FocusLabel(text, 15.sp, weight = FontWeight.Medium, modifier = Modifier.padding(horizontal = if (Palette.terminal) 10.dp else 18.dp, vertical = 12.dp))
     }
 }
 
@@ -77,12 +74,12 @@ fun AppPicker(model: HomeModel, adding: Boolean) {
     val pinnedKeys = model.pinned.map { it.key }.toSet()
     val first = remember { FocusRequester() }
     GlassDialog(onDismiss = { model.sheet = null }) {
-        Column(Modifier.size(880.dp, 476.dp).glassPanel(fill = Palette.sheet).padding(28.dp)) {
+        Column(Modifier.size(880.dp, 476.dp).sheetPanel().padding(28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label(if (adding) "Add to home" else "All apps", 22.sp, weight = FontWeight.SemiBold)
+                Label(Palette.lower(if (adding) "Add to home" else "All apps"), 22.sp, weight = FontWeight.SemiBold)
                 Spacer(Modifier.width(14.dp))
                 Label(
-                    if (adding) "OK adds or removes · Back closes" else "Hold OK on a home tile to move or remove it",
+                    Palette.lower(if (adding) "OK adds or removes · Back closes" else "Hold OK on a home tile to move or remove it"),
                     13.sp,
                     color = Palette.muted,
                 )
@@ -122,7 +119,7 @@ fun AppPicker(model: HomeModel, adding: Boolean) {
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
                                         .size(20.dp)
-                                        .clip(CircleShape)
+                                        .clip(RoundShape)
                                         .background(Palette.accent),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -130,8 +127,10 @@ fun AppPicker(model: HomeModel, adding: Boolean) {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Label(tile.label, 11.sp, color = Palette.muted)
+                        if (!Palette.terminal) {
+                            Spacer(Modifier.height(6.dp))
+                            Label(tile.label, 11.sp, color = Palette.muted)
+                        }
                     }
                 }
             }
@@ -145,10 +144,10 @@ fun SettingsSheet(model: HomeModel) {
     val first = remember { FocusRequester() }
     GlassDialog(onDismiss = { model.sheet = null }) {
         Column(
-            Modifier.width(720.dp).glassPanel(fill = Palette.sheet).padding(24.dp),
+            Modifier.width(if (Palette.terminal) 780.dp else 720.dp).sheetPanel().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Label("Settings", 20.sp, weight = FontWeight.SemiBold)
+            Label(Palette.lower("Settings"), 20.sp, weight = FontWeight.SemiBold)
             Themes.chunked(5).forEachIndexed { rowIndex, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     row.forEachIndexed { index, theme ->
@@ -161,7 +160,6 @@ fun SettingsSheet(model: HomeModel) {
                 }
             }
             Choices("Layout", Layout.entries, model.layout, { it.title }, null, model::updateLayout)
-            Choices("Effects", Effects.entries, model.effects, { it.title }, null, model::updateEffects)
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Choices("Weather", WidgetSize.entries, model.weatherSize, { it.title }, null, model::updateWeatherSize)
                 Choices("Music", WidgetSize.entries, model.mediaSize, { it.title }, null, model::updateMediaSize)
@@ -177,7 +175,7 @@ fun SettingsSheet(model: HomeModel) {
                 }
             }
             Label(
-                "Weather by Open-Meteo.com (CC BY 4.0) · New releases by TMDB",
+                Palette.lower("Weather by Open-Meteo.com (CC BY 4.0) · New releases by TMDB"),
                 11.sp,
                 color = Palette.faint,
             )
@@ -193,7 +191,7 @@ private fun ThemeCard(theme: Theme, selected: Boolean, modifier: Modifier = Modi
             onClick = onClick,
             selected = selected,
             focusedScale = 1.08f,
-            shape = RoundedCornerShape(12.dp),
+            shape = Palette.shape(12.dp),
             modifier = modifier.size(118.dp, 62.dp),
         ) {
             Box(Modifier.fillMaxSize().background(theme.backdrop))
@@ -207,7 +205,7 @@ private fun ThemeCard(theme: Theme, selected: Boolean, modifier: Modifier = Modi
             )
         }
         Spacer(Modifier.height(4.dp))
-        Label(theme.name, 11.sp, color = if (selected) Palette.text else Palette.muted)
+        Label(Palette.lower(theme.name), 11.sp, color = if (selected) Palette.text else Palette.muted)
     }
 }
 
@@ -215,11 +213,11 @@ private fun ThemeCard(theme: Theme, selected: Boolean, modifier: Modifier = Modi
 fun WeatherSheet(model: HomeModel) {
     GlassDialog(onDismiss = { model.sheet = null }) {
         Column(
-            Modifier.width(480.dp).glassPanel(fill = Palette.sheet).padding(24.dp),
+            Modifier.width(480.dp).sheetPanel().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             WeatherWidget(model.weather, WidgetSize.Large, Modifier.fillMaxWidth().height(148.dp))
-            Label("Back closes · Weather by Open-Meteo.com", 11.sp, color = Palette.faint)
+            Label(Palette.lower("Back closes · Weather by Open-Meteo.com"), 11.sp, color = Palette.faint)
         }
     }
 }
@@ -234,7 +232,7 @@ private fun <T> Choices(
     onSelect: (T) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Label(title, 14.sp, color = Palette.muted, modifier = Modifier.width(72.dp))
+        Label(Palette.lower(title), 14.sp, color = Palette.muted, modifier = Modifier.width(72.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             options.forEachIndexed { index, option ->
                 val modifier = if (index == 0 && requester != null) Modifier.focusRequester(requester) else Modifier

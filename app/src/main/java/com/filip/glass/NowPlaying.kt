@@ -106,6 +106,7 @@ class NowPlaying(private val context: Context) {
     private var controller: MediaController? = null
     private var art: ImageBitmap? = null
     private val worker = Executors.newSingleThreadExecutor()
+    private var closed = false
     private var artSource: Bitmap? = null
     private val labels = HashMap<String, String>()
 
@@ -134,6 +135,13 @@ class NowPlaying(private val context: Context) {
         }
         controller?.unregisterCallback(callback)
         controller = null
+    }
+
+    fun close() {
+        closed = true
+        stop()
+        handler.removeCallbacksAndMessages(null)
+        worker.shutdownNow()
     }
 
     fun toggle() {
@@ -190,6 +198,7 @@ class NowPlaying(private val context: Context) {
     }
 
     private fun requestArt(bitmap: Bitmap?) {
+        if (closed) return
         worker.execute {
             val previous = artSource
             if (bitmap === previous || (bitmap != null && previous != null && runCatching { bitmap.sameAs(previous) }.getOrDefault(false))) {
@@ -198,6 +207,7 @@ class NowPlaying(private val context: Context) {
             artSource = bitmap
             val scaled = bitmap?.let { runCatching { thumbnail(it) }.getOrNull() }
             handler.post {
+                if (closed) return@post
                 art = scaled
                 track = track?.copy(art = scaled)
             }

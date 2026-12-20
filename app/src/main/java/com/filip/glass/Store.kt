@@ -9,12 +9,6 @@ enum class Layout(val title: String) {
     Sidebar("Sidebar"),
 }
 
-enum class Effects(val title: String) {
-    Full("Full"),
-    Lite("Lite"),
-    Off("Off"),
-}
-
 enum class WidgetSize(val title: String) {
     Large("Large"),
     Small("Small"),
@@ -39,10 +33,6 @@ class Store(context: Context) {
     var mediaSize: WidgetSize
         get() = enumOf(prefs.getString(MEDIA_SIZE, null), WidgetSize.Large)
         set(value) = prefs.edit().putString(MEDIA_SIZE, value.name).apply()
-
-    var effects: Effects
-        get() = enumOf(prefs.getString(EFFECTS, null), Effects.Full)
-        set(value) = prefs.edit().putString(EFFECTS, value.name).apply()
 
     var theme: String?
         get() = prefs.getString(THEME, null)
@@ -78,7 +68,6 @@ class Store(context: Context) {
         const val WEATHER_SIZE = "weather_size"
         const val MEDIA_SIZE = "media_size"
         const val THEME = "theme"
-        const val EFFECTS = "effects"
         const val WEATHER_JSON = "weather_json"
         const val WEATHER_TIME = "weather_time"
         const val WEATHER_SOURCE = "weather_source"

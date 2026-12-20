@@ -113,6 +113,9 @@ object WatchHistory {
                         artPrints[key] = print
                     }
                 }
+            } catch (_: Exception) {
+            }
+            try {
                 write(file, snapshot)
                 pruneArt(artDir, snapshot)
             } catch (_: Exception) {

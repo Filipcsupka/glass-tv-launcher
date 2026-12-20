@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.tv.material3.Text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -54,15 +55,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.filip.glass.ADD_KEY
-import com.filip.glass.Effects
 import com.filip.glass.HomeModel
 import com.filip.glass.Layout
 import com.filip.glass.Sheet
@@ -74,34 +76,23 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HomeScreen(model: HomeModel) {
     val theme = themeById(model.themeId)
-    val backdrop = rememberGraphicsLayer()
-    val blurred = rememberGraphicsLayer()
+    val density = LocalDensity.current
     MaterialTheme(colorScheme = darkColorScheme()) {
-        CompositionLocalProvider(LocalTheme provides theme, LocalEffects provides model.effects) {
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale * theme.textScale),
+            LocalTheme provides theme,
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = theme.font),
+        ) {
             Box(Modifier.fillMaxSize()) {
-                BackdropSource(backdrop, blurred) {
-                    Wallpaper(
-                        theme = theme,
-                        weather = model.weather,
-                        accent = if (model.layout == Layout.Spotlight) model.heroColor else null,
-                        animate = model.resumed && model.effects != Effects.Off,
-                    )
-                    if (model.layout == Layout.Spotlight) SpotlightBackdrop(model)
-                }
-                CompositionLocalProvider(LocalBackdrop provides blurred) {
-                    if (model.layout == Layout.Spotlight) {
-                        SpotlightScreen(model)
-                    } else {
-                        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 26.dp)) {
-                            TopBar(model)
-                            Spacer(Modifier.height(18.dp))
-                            when (model.layout) {
-                                Layout.Dashboard -> Dashboard(model)
-                                Layout.Minimal -> AppGrid(model, columns = 5, modifier = Modifier.weight(1f))
-                                Layout.Sidebar -> Sidebar(model)
-                                Layout.Spotlight -> Unit
-                            }
-                        }
+                Wallpaper(theme)
+                if (model.layout == Layout.Spotlight) SpotlightBackdrop(model)
+                when {
+                    theme.terminal -> TilingScreen(model)
+                    model.layout == Layout.Spotlight -> SpotlightScreen(model)
+                    else -> Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 26.dp)) {
+                        TopBar(model)
+                        Spacer(Modifier.height(18.dp))
+                        LayoutBody(model)
                     }
                 }
             }
@@ -114,6 +105,30 @@ fun HomeScreen(model: HomeModel) {
                 null -> Unit
             }
         }
+    }
+}
+
+@Composable
+private fun TilingScreen(model: HomeModel) {
+    Column(Modifier.fillMaxSize()) {
+        Waybar(model)
+        if (model.layout == Layout.Spotlight) {
+            SpotlightScreen(model, Modifier.weight(1f))
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = Palette.gap)) {
+                LayoutBody(model)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.LayoutBody(model: HomeModel) {
+    when (model.layout) {
+        Layout.Dashboard -> Dashboard(model)
+        Layout.Minimal -> AppGrid(model, columns = 5, modifier = Modifier.weight(1f))
+        Layout.Sidebar -> Sidebar(model)
+        Layout.Spotlight -> Unit
     }
 }
 
@@ -143,23 +158,24 @@ private fun ColumnScope.Dashboard(model: HomeModel) {
     val weather = model.weatherSize != WidgetSize.Off
     val media = model.mediaSize != WidgetSize.Off
     if (weather || media) {
-        Row(Modifier.height(148.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val tiled = Palette.terminal
+        Row(Modifier.height(148.dp), horizontalArrangement = Arrangement.spacedBy(Palette.gap)) {
             if (weather) {
                 WeatherWidget(
                     model.weather,
                     model.weatherSize,
-                    Modifier.width(widgetWidth(model.weatherSize)).fillMaxHeight(),
+                    (if (tiled) Modifier.weight(widgetWidth(model.weatherSize).value) else Modifier.width(widgetWidth(model.weatherSize))).fillMaxHeight(),
                 )
             }
             if (media) {
                 MediaWidget(
                     model.nowPlaying,
                     model.mediaSize,
-                    Modifier.width(widgetWidth(model.mediaSize)).fillMaxHeight(),
+                    (if (tiled) Modifier.weight(widgetWidth(model.mediaSize).value) else Modifier.width(widgetWidth(model.mediaSize))).fillMaxHeight(),
                 )
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Palette.space(20.dp)))
     }
     AppGrid(model, columns = 6, modifier = Modifier.weight(1f))
 }
@@ -172,7 +188,7 @@ private fun ColumnScope.Sidebar(model: HomeModel) {
     val media = model.mediaSize != WidgetSize.Off
     Row(Modifier.weight(1f)) {
         if (weather || media) {
-            Column(Modifier.width(290.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.width(290.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Palette.gap)) {
                 if (weather) {
                     WeatherWidget(model.weather, model.weatherSize, Modifier.fillMaxWidth().weight(1f))
                 }
@@ -180,7 +196,7 @@ private fun ColumnScope.Sidebar(model: HomeModel) {
                     MediaWidget(model.nowPlaying, model.mediaSize, Modifier.fillMaxWidth().weight(1f))
                 }
             }
-            Spacer(Modifier.width(24.dp))
+            Spacer(Modifier.width(Palette.space(24.dp)))
         }
         AppGrid(model, columns = 4, modifier = Modifier.weight(1f))
     }
@@ -191,7 +207,7 @@ private fun AppGrid(model: HomeModel, columns: Int, modifier: Modifier) {
     val requesters = remember { HashMap<String, FocusRequester>() }
     val addRequester = remember { FocusRequester() }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val gap = 16.dp
+        val gap = Palette.gap
         val width = (maxWidth - gap * (columns - 1)) / columns
         val height = width * 9f / 16f
         val cells: List<Tile?> = model.pinned + null
@@ -302,6 +318,10 @@ private fun TileView(
 
 @Composable
 fun TileFace(tile: Tile, art: Art?) {
+    if (Palette.terminal) {
+        WindowFace(tile.label) { WindowArt(tile, art) }
+        return
+    }
     if (tile.isPlayStation) {
         PlayStationFace(tile)
         return
@@ -382,12 +402,41 @@ private fun InputFace(tile: Tile) {
 }
 
 @Composable
+private fun WindowFace(label: String, art: @Composable BoxScope.() -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center, content = art)
+        FocusLabel(
+            label,
+            13.5.sp,
+            Modifier.fillMaxWidth().background(TokyoNight.bgDark).padding(horizontal = 4.dp, vertical = 3.dp),
+            weight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun WindowArt(tile: Tile, art: Art?) {
+    when {
+        tile.isPlayStation -> Box(Modifier.fillMaxSize().background(playStationBrush), contentAlignment = Alignment.Center) {
+            Text("PS5", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+        }
+        tile.isInput -> Label(tile.port?.lowercase() ?: "hdmi", 13.sp, color = Palette.muted, weight = FontWeight.Bold)
+        art != null && art.banner -> Image(art.bitmap, tile.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        art != null -> Image(art.bitmap, tile.label, Modifier.fillMaxHeight(0.62f).aspectRatio(1f))
+    }
+}
+
+@Composable
 private fun AddTile(width: Dp, height: Dp, requester: FocusRequester, onClick: () -> Unit) {
     GlassSurface(
         onClick = onClick,
         focusedScale = 1.1f,
         modifier = Modifier.size(width, height).focusRequester(requester),
     ) {
+        if (Palette.terminal) {
+            WindowFace("Add") { Label("+", 24.sp, color = Palette.muted) }
+            return@GlassSurface
+        }
         Column(
             Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -402,7 +451,7 @@ private fun AddTile(width: Dp, height: Dp, requester: FocusRequester, onClick: (
 class Art(val bitmap: ImageBitmap, val banner: Boolean)
 
 object ArtCache {
-    private val cache = object : LruCache<String, Art>(8 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Art>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Art): Int = value.bitmap.asAndroidBitmap().byteCount
     }
 
@@ -435,6 +484,7 @@ object ArtCache {
 fun rememberArt(tile: Tile): Art? {
     val context = LocalContext.current
     val art by produceState(ArtCache.get(tile.key), tile.key) {
+        value = ArtCache.get(tile.key)
         if (value == null) value = withContext(Dispatchers.IO) { ArtCache.load(context, tile) }
     }
     return art

@@ -11,6 +11,21 @@
         android:required="false" />
 
     <queries>
+        <package android:name="com.android.adservices.api" />
+        <package android:name="com.android.federatedcompute.services" />
+        <package android:name="com.android.ondevicepersonalization.services" />
+        <package android:name="com.google.android.feedback" />
+        <package android:name="com.google.android.play.games" />
+        <package android:name="com.tcl.logkit" />
+        <package android:name="com.tcl.dashboard" />
+        <package android:name="com.tcl.waterfall.overseas" />
+        <package android:name="com.tcl.channelplus" />
+        <package android:name="com.tcl.ocean.instructions" />
+        <package android:name="com.tcl.repairguide" />
+        <package android:name="com.tcl.exhibit" />
+        <package android:name="com.tcl.magiconnectfree" />
+        <package android:name="com.tcl.esticker" />
+        <package android:name="com.tcl.tv.tclhome_passive" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

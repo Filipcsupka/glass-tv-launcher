@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -32,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.filip.glass.NowPlaying
+import com.filip.glass.Privacy
 import com.filip.glass.Weather
 import com.filip.glass.WeatherApi
 import com.filip.glass.WidgetSize
@@ -67,7 +66,7 @@ fun Clock(modifier: Modifier = Modifier) {
 fun WeatherChip(weather: Weather?, modifier: Modifier = Modifier) {
     if (weather == null) return
     Row(
-        modifier.glassPanel(PillShape, radius = PILL_RADIUS).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier.glassPanel(PillShape).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -78,10 +77,23 @@ fun WeatherChip(weather: Weather?, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun PrivacyChip(privacy: Privacy, modifier: Modifier = Modifier) {
+    val color = if (privacy.clean) Palette.positive else Palette.warning
+    Row(
+        modifier.glassPanel(PillShape).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ShieldIcon(color, privacy.clean, Modifier.size(12.dp, 14.dp))
+        Label(privacyText(privacy), 13.sp, color = color, weight = FontWeight.Medium)
+    }
+}
+
+@Composable
 fun MediaChip(player: NowPlaying, modifier: Modifier = Modifier) {
     val track = player.track ?: return
     Row(
-        modifier.glassPanel(PillShape, radius = PILL_RADIUS).padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier.glassPanel(PillShape).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -96,7 +108,7 @@ fun WeatherWidget(weather: Weather?, size: WidgetSize, modifier: Modifier = Modi
         if (weather == null) {
             Column {
                 Label(WeatherApi.CITY, 15.sp, weight = FontWeight.SemiBold)
-                Label("Loading weather…", 13.sp, color = Palette.muted)
+                Label(Palette.lower("Loading weather…"), 13.sp, color = Palette.muted)
             }
             return@BoxWithConstraints
         }
@@ -104,7 +116,10 @@ fun WeatherWidget(weather: Weather?, size: WidgetSize, modifier: Modifier = Modi
         val showDays = large && maxWidth >= 380.dp
         val showHours = large && maxHeight >= 100.dp
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = if (showHours) Arrangement.SpaceEvenly else Arrangement.Top,
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label(weatherSymbol(weather.code, weather.day), 30.sp)
                     Spacer(Modifier.width(10.dp))
@@ -112,11 +127,10 @@ fun WeatherWidget(weather: Weather?, size: WidgetSize, modifier: Modifier = Modi
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
                         Label(WeatherApi.CITY, 14.sp, weight = FontWeight.SemiBold)
-                        Label("H ${weather.max}°  L ${weather.min}°", 12.sp, color = Palette.muted)
+                        Label(Palette.lower("H ${weather.max}°  L ${weather.min}°"), 12.sp, color = Palette.muted)
                     }
                 }
                 if (showHours) {
-                    Spacer(Modifier.weight(1f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         weather.hours.take(if (showDays) 5 else 4).forEach { hour ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -128,7 +142,7 @@ fun WeatherWidget(weather: Weather?, size: WidgetSize, modifier: Modifier = Modi
                     }
                 } else {
                     Spacer(Modifier.height(4.dp))
-                    Label(weatherText(weather.code), 12.sp, color = Palette.muted)
+                    Label(Palette.lower(weatherText(weather.code)), 12.sp, color = Palette.muted)
                 }
             }
             if (showDays) {
@@ -141,7 +155,7 @@ fun WeatherWidget(weather: Weather?, size: WidgetSize, modifier: Modifier = Modi
                 ) {
                     weather.days.forEach { day ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label(day.label, 12.sp, color = Palette.muted, modifier = Modifier.width(34.dp))
+                            Label(Palette.lower(day.label), 12.sp, color = Palette.muted, modifier = Modifier.width(34.dp))
                             Label(weatherSymbol(day.code), 14.sp)
                             Spacer(Modifier.weight(1f))
                             Label("${day.max}°", 12.sp, weight = FontWeight.Medium)
@@ -163,7 +177,7 @@ fun MediaWidget(player: NowPlaying, size: WidgetSize, modifier: Modifier = Modif
         val artSize: Dp = if (large) min(maxHeight, maxWidth * 0.42f) else min(maxHeight, 56.dp)
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(artSize).clip(RoundedCornerShape(14.dp)).background(Palette.glass),
+                Modifier.size(artSize).clip(Palette.shape(14.dp)).background(if (Palette.terminal) Palette.backdrop else Palette.glass),
                 contentAlignment = Alignment.Center,
             ) {
                 val art = track?.art
@@ -176,8 +190,8 @@ fun MediaWidget(player: NowPlaying, size: WidgetSize, modifier: Modifier = Modif
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (track == null) {
-                    Label("Nothing playing", 15.sp, weight = FontWeight.SemiBold)
-                    Label("Music shows up here", 12.sp, color = Palette.muted)
+                    Label(Palette.lower("Nothing playing"), 15.sp, weight = FontWeight.SemiBold)
+                    Label(Palette.lower("Music shows up here"), 12.sp, color = Palette.muted)
                 } else {
                     Label(track.title, 15.sp, weight = FontWeight.SemiBold)
                     Label(track.artist, 12.sp, color = Palette.muted)
@@ -196,7 +210,7 @@ fun MediaWidget(player: NowPlaying, size: WidgetSize, modifier: Modifier = Modif
 
 @Composable
 private fun RoundButton(glyph: Glyph, onClick: () -> Unit) {
-    GlassSurface(onClick = onClick, modifier = Modifier.size(36.dp), shape = CircleShape, focusedScale = 1.12f) {
+    GlassSurface(onClick = onClick, modifier = Modifier.size(36.dp), shape = RoundShape, focusedScale = 1.12f) {
         GlyphIcon(glyph, Modifier.size(12.dp).align(Alignment.Center))
     }
 }
