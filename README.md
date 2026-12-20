@@ -8,7 +8,7 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 | | |
 |---|---|
 | Package | `com.filip.glass` |
-| Target | Google TV, Android 12 or later (built for SDK 34 devices) |
+| Target | Google TV, Android 12 or later; shader effects need Android 13 |
 | Stack | Kotlin, Jetpack Compose for TV |
 
 ## What it does
@@ -17,6 +17,7 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 |---|---|
 | Layouts | Spotlight (hero and rows), Dashboard, Minimal, Sidebar |
 | Themes | Glass, Tokyo Night, Catppuccin, Gruvbox, Nord, Everforest, Kanagawa, Rosé Pine, Matte Black |
+| Effects | Shader wallpaper with live weather, daylight and artwork colors; liquid-glass panels. Full, Lite (no liquid glass) or Off (static) |
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Records title, episode, art and progress from media sessions, stored on the TV |
 | New on your apps | Recent Netflix, Disney+, Max and Prime Video titles in SK from TMDB |
