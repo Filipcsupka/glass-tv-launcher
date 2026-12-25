@@ -12,6 +12,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.util.DisplayMetrics
 import android.util.LruCache
 import android.util.TypedValue
@@ -67,7 +68,7 @@ object RemoteImages {
                 file.setLastModified(System.currentTimeMillis())
                 file.readBytes()
             } else {
-                download(url)?.also {
+                download(context, url)?.also {
                     save(file, it)
                     prune(directory)
                 }
@@ -87,7 +88,10 @@ object RemoteImages {
         if (!temp.renameTo(file)) temp.delete()
     }
 
-    private fun download(url: String): ByteArray? = runCatching {
+    private fun download(context: Context, url: String): ByteArray? = runCatching {
+        if (url.startsWith("content:") || url.startsWith("android.resource:")) {
+            return@runCatching context.contentResolver.openInputStream(Uri.parse(url))?.use { it.readBytes() }
+        }
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 8000
         connection.readTimeout = 10000

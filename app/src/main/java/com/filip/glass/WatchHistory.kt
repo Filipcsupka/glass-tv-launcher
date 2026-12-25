@@ -34,6 +34,7 @@ data class Watched(
 ) {
     val progress: Float get() = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val remaining: Long get() = (duration - position).coerceAtLeast(0)
+    val localArt: Boolean get() = art?.startsWith("/") == true
 }
 
 object WatchHistory {
@@ -57,6 +58,15 @@ object WatchHistory {
 
     var items by mutableStateOf<List<Watched>>(emptyList())
         private set
+
+    val shown: List<Watched>
+        get() {
+            val published = WatchNext.items
+            val publishers = published.mapTo(HashSet()) { it.packageName }
+            return (published + items.filter { it.packageName !in publishers })
+                .sortedByDescending { it.updated }
+                .take(LIMIT)
+        }
 
     fun load(context: Context) {
         if (loading) return

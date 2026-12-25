@@ -46,7 +46,7 @@ sealed interface Hero {
     data class Continue(val item: Watched, val tile: Tile?) : Hero {
         override val key: String get() = "watch:${item.key}"
         override val art: ArtSource
-            get() = item.art?.let { LocalArt(it, item.updated / 60_000L) }
+            get() = item.art?.let { if (item.localArt) LocalArt(it, item.updated / 60_000L) else RemoteArt(it) }
                 ?: tile?.let { BrandArt(it) }
                 ?: AmbientArt
     }
@@ -72,7 +72,7 @@ private val doneBy = DateTimeFormatter.ofPattern("HH:mm")
 fun resolveHero(model: HomeModel, key: String?): Hero? {
     if (key == null || key == ALL_KEY || key == ADD_KEY) return Hero.Idle
     if (key.startsWith("watch:")) {
-        val item = WatchHistory.items.firstOrNull { "watch:${it.key}" == key } ?: return null
+        val item = WatchHistory.shown.firstOrNull { "watch:${it.key}" == key } ?: return null
         return Hero.Continue(item, model.all.firstOrNull { it.key == "app:${item.packageName}" })
     }
     if (key.startsWith("release:")) {

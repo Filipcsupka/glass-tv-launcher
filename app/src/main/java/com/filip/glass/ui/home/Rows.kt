@@ -222,7 +222,11 @@ private fun WideCard(
 private fun WatchedCard(item: Watched, model: HomeModel, state: HomeState, index: Int, modifier: Modifier) {
     WideCard(
         key = "watch:${item.key}",
-        image = rememberLocalImage(item.art, item.updated / 60_000L, THUMBNAIL_WIDTH),
+        image = if (item.localArt) {
+            rememberLocalImage(item.art, item.updated / 60_000L, THUMBNAIL_WIDTH)
+        } else {
+            rememberRemoteImage(item.art, THUMBNAIL_WIDTH)
+        },
         title = item.title,
         detail = item.subtitle.ifBlank { item.app },
         state = state,

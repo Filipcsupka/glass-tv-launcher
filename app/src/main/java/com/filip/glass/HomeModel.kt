@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.tv.TvInputManager
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -85,6 +84,7 @@ class HomeModel(private val context: Context) {
         catalogJob?.cancel()
         refreshJob?.cancel()
         scope.launch { privacy = withContext(Dispatchers.IO) { Privacy.read(context) } }
+        scope.launch { WatchNext.publish(withContext(Dispatchers.IO) { WatchNext.read(context) }) }
         refreshJob = scope.launch {
             WatchHistory.awaitLoaded(context)
             restored.join()
@@ -153,24 +153,17 @@ class HomeModel(private val context: Context) {
             live.transportControls.play()
             return
         }
-        val link = item.link
-        if (link != null) {
-            val opened = start(
-                Intent(Intent.ACTION_VIEW, Uri.parse(link))
-                    .setPackage(item.packageName)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-            if (opened) return
-        }
+        val intent = item.link?.let { WatchNext.intent(it, item.packageName) }
+        if (intent != null && start(intent)) return
         openPackage(item.packageName)
     }
 
     fun forgetWatched(key: String) {
-        val keys = WatchHistory.items.map { it.key }
+        val keys = WatchHistory.shown.map { it.key }
         val index = keys.indexOf(key)
         if (index < 0) return
         val remaining = keys - key
-        WatchHistory.forget(context, key)
+        if (WatchNext.isTv(key)) WatchNext.hide(context, key) else WatchHistory.forget(context, key)
         val neighbour = remaining.getOrNull(index) ?: remaining.getOrNull(index - 1)
         focus(neighbour?.let { "watch:$it" } ?: initialFocus())
     }
@@ -265,7 +258,7 @@ class HomeModel(private val context: Context) {
     }
 
     fun initialFocus(): String {
-        WatchHistory.items.firstOrNull()?.let { return "watch:${it.key}" }
+        WatchHistory.shown.firstOrNull()?.let { return "watch:${it.key}" }
         return pinned.firstOrNull()?.key ?: ADD_KEY
     }
 

@@ -180,7 +180,7 @@ fun HomeScreen(model: HomeModel) {
     val theme = themeById(model.themeId)
     val backdrop = remember { BackdropState() }
     val state = remember { HomeState() }
-    val watching = WatchHistory.items
+    val watching = WatchHistory.shown
     val sections = remember(watching, model.releases, model.pinned, model.all) {
         val pinnedKeys = model.pinned.mapTo(HashSet()) { it.key }
         val inputs = model.all.filter { it.isInput && it.key !in pinnedKeys }

@@ -1,9 +1,10 @@
 # tv-launcher
 
 Glass is a home screen for the TCL Google TV in the living room. It shows the apps
-you pin, a local Continue watching list, weather for Košice, what is playing, and a
+you pin, a Continue watching row, weather for Košice, what is playing, and a
 PS5 shortcut. It has no ads, recommendations or tracking. The only network calls go
-to Open-Meteo for weather and, when a token is set, TMDB for new releases.
+to Open-Meteo for weather, YouTube search to find the video of a YouTube Continue
+watching entry and, when a token is set, TMDB for new releases.
 
 | | |
 |---|---|
@@ -18,7 +19,7 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 | Layout | A hero for the focused item above rows: Continue watching, Apps, New on your apps, Inputs |
 | Themes | Glass (frosted glass) and Omarchy (Tokyo Night terminal), switched in Settings |
 | Apps | Add, remove and reorder (hold OK on a tile) |
-| Continue watching | Records title, episode, art and progress from media sessions, stored on the TV |
+| Continue watching | Android TV's Watch Next list, plus title, art and progress recorded from media sessions for apps that don't publish there; OK resumes the title in its app |
 | New on your apps | Recent Netflix, Disney+, HBO Max and Prime Video titles in SK from TMDB |
 | Weather | Open-Meteo forecast for Košice, opened from the weather chip |
 | Now playing | Track, art and play/pause/skip for any media app, opened from the now playing chip |
@@ -31,9 +32,11 @@ also handles the YouTube, Prime Video and other remote buttons. The launcher sta
 and the accessibility service takes over Home. It also opens Glass when the stock home
 appears on its own, for example after a restart.
 
-Continue watching only lists what was played after the launcher was installed, and only from
-apps that publish media session metadata. Google TV's own Continue watching row comes from
-Google's servers and third-party launchers cannot read it.
+Continue watching reads Android TV's Watch Next list, where apps leave what you are in the
+middle of and the link that resumes it, the same list Google TV's row uses. That needs
+`READ_TV_LISTINGS`, which `scripts/install.sh` grants. Apps that don't publish there are
+recorded from media session metadata, only after the launcher was installed. A YouTube
+entry opens its video, found by title and channel; YouTube resumes from its own position.
 
 ## Layout
 
@@ -42,7 +45,9 @@ app/src/main/java/com/filip/glass/
   MainActivity.kt   HomeModel.kt   Store.kt
   Tile.kt           catalog of apps and HDMI inputs
   NowPlaying.kt     media sessions and the notification listener service
-  WatchHistory.kt   local Continue watching list
+  WatchHistory.kt   local Continue watching list from media sessions
+  WatchNext.kt      Android TV Watch Next list
+  Resume.kt         YouTube video lookup, resuming a live media session
   Weather.kt        Open-Meteo client
   Releases.kt       TMDB client
   Privacy.kt        how many debloat.sh apps are disabled, for the privacy chip
@@ -53,7 +58,7 @@ app/src/main/java/com/filip/glass/
     home/           home screen: top bar, hero and rows
     sheets/         settings, app picker, tile menu, weather and now playing
 scripts/
-  install.sh        build, install, grant media access, compile profile
+  install.sh        build, install, grant media and Watch Next access, compile profile
   home.sh           make Glass or the stock launcher the home screen
   debloat.sh        disable or re-enable TCL and Google ad/telemetry apps
 ```
@@ -81,7 +86,7 @@ Connect to the TV with wireless debugging (`adb pair`, then `adb connect`), and 
 
 | Command | What it does |
 |---|---|
-| `scripts/install.sh` | Build the release APK, install it, allow media session access |
+| `scripts/install.sh` | Build the release APK, install it, allow media session and Watch Next access |
 | `scripts/home.sh glass` | Allow TCL auto-start for Glass, turn on its accessibility service, make Glass the home screen |
 | `scripts/home.sh stock` | Turn the accessibility service off and make the Google TV launcher the home screen |
 | `scripts/debloat.sh disable` | Disable TCL ad, demo and telemetry apps |
