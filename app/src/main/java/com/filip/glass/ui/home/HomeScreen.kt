@@ -45,7 +45,6 @@ import kotlinx.coroutines.flow.collectLatest
 const val ALL_KEY = "all"
 const val BAR_PREFIX = "bar:"
 const val WEATHER_KEY = BAR_PREFIX + "weather"
-const val MEDIA_KEY = BAR_PREFIX + "media"
 const val SETTINGS_KEY = BAR_PREFIX + "settings"
 
 sealed interface Section {
@@ -192,12 +191,10 @@ fun HomeScreen(model: HomeModel) {
         }
     }
     state.sections = sections
-    val playing = model.nowPlaying.track != null
     val forecast = model.weather != null
-    val bar = remember(playing, forecast) {
+    val bar = remember(forecast) {
         buildList {
             if (forecast) add(WEATHER_KEY)
-            if (playing) add(MEDIA_KEY)
             add(SETTINGS_KEY)
         }
     }

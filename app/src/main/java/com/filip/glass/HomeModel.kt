@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
-enum class Sheet { AllApps, Add, Settings, Weather, NowPlaying }
+enum class Sheet { AllApps, Add, Settings, Weather }
 
 data class FocusRequest(val key: String, val sequence: Int, val rewind: Boolean = false)
 
@@ -50,8 +50,6 @@ class HomeModel(private val context: Context) {
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = reloadCatalog()
     }
-
-    val nowPlaying = NowPlaying(context)
 
     var all by mutableStateOf<List<Tile>>(emptyList())
         private set
@@ -80,7 +78,6 @@ class HomeModel(private val context: Context) {
 
     fun resume() {
         resumed = true
-        nowPlaying.start()
         catalogJob?.cancel()
         refreshJob?.cancel()
         scope.launch { privacy = withContext(Dispatchers.IO) { Privacy.read(context) } }
@@ -114,12 +111,10 @@ class HomeModel(private val context: Context) {
         catalogJob?.cancel()
         inputs?.unregisterCallback(inputCallback)
         context.unregisterReceiver(packageReceiver)
-        nowPlaying.stop()
     }
 
     fun close() {
         pause()
-        nowPlaying.close()
         scope.cancel()
     }
 

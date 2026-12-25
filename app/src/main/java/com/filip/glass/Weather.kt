@@ -9,12 +9,23 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class Hour(val label: String, val code: Int, val temp: Int, val day: Boolean)
+data class Hour(val label: String, val code: Int, val temp: Int, val day: Boolean, val rain: Int)
 
-data class Day(val label: String, val code: Int, val max: Int, val min: Int)
+data class Day(
+    val label: String,
+    val code: Int,
+    val max: Int,
+    val min: Int,
+    val rain: Int,
+    val rainSum: Double,
+    val wind: Int,
+)
 
 data class Weather(
     val temp: Int,
+    val feels: Int,
+    val humidity: Int,
+    val wind: Int,
     val code: Int,
     val day: Boolean,
     val max: Int,
@@ -30,10 +41,11 @@ object WeatherApi {
 
     const val ENDPOINT = "https://api.open-meteo.com/v1/forecast" +
         "?latitude=48.7164&longitude=21.2611" +
-        "&current=temperature_2m,weather_code,is_day" +
-        "&hourly=temperature_2m,weather_code,is_day" +
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
-        "&timezone=auto&forecast_days=4&models=icon_seamless"
+        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
+        "&hourly=temperature_2m,weather_code,is_day,precipitation_probability" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset," +
+        "precipitation_probability_max,precipitation_sum,wind_speed_10m_max" +
+        "&timezone=auto&forecast_days=7&models=icon_seamless"
 
     fun fetch(): String? = runCatching {
         val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
@@ -61,13 +73,15 @@ object WeatherApi {
         val hourTemps = hourly.getJSONArray("temperature_2m")
         val hourCodes = hourly.getJSONArray("weather_code")
         val hourDay = hourly.getJSONArray("is_day")
+        val hourRain = hourly.optJSONArray("precipitation_probability")
         val start = (0 until hourTimes.length()).firstOrNull { hourTimes.getString(it).take(13) >= now } ?: 0
-        val hours = (start + 1..minOf(start + 6, hourTimes.length() - 1)).map { i ->
+        val hours = (start + 1..minOf(start + 12, hourTimes.length() - 1)).map { i ->
             Hour(
                 label = hourTimes.getString(i).substring(11, 13),
                 code = hourCodes.getInt(i),
                 temp = hourTemps.rounded(i),
                 day = hourDay.getInt(i) == 1,
+                rain = hourRain.whole(i),
             )
         }
 
@@ -75,18 +89,32 @@ object WeatherApi {
         val dayCodes = daily.getJSONArray("weather_code")
         val dayMax = daily.getJSONArray("temperature_2m_max")
         val dayMin = daily.getJSONArray("temperature_2m_min")
-        val days = (1 until minOf(4, dayTimes.length())).map { i ->
-            Day(
-                label = LocalDate.parse(dayTimes.getString(i)).dayOfWeek
-                    .getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                code = dayCodes.getInt(i),
-                max = dayMax.rounded(i),
-                min = dayMin.rounded(i),
-            )
-        }
+        val dayRain = daily.optJSONArray("precipitation_probability_max")
+        val daySum = daily.optJSONArray("precipitation_sum")
+        val dayWind = daily.optJSONArray("wind_speed_10m_max")
+        val days = (0 until dayTimes.length())
+            .filter { i -> !dayCodes.isNull(i) && !dayMax.isNull(i) && !dayMin.isNull(i) }
+            .map { i ->
+                Day(
+                    label = if (i == 0) {
+                        "Today"
+                    } else {
+                        LocalDate.parse(dayTimes.getString(i)).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                    },
+                    code = dayCodes.getInt(i),
+                    max = dayMax.rounded(i),
+                    min = dayMin.rounded(i),
+                    rain = dayRain.whole(i),
+                    rainSum = daySum?.takeUnless { it.isNull(i) }?.optDouble(i) ?: 0.0,
+                    wind = dayWind.whole(i),
+                )
+            }
 
         Weather(
             temp = current.getDouble("temperature_2m").roundToInt(),
+            feels = current.optDouble("apparent_temperature", current.getDouble("temperature_2m")).roundToInt(),
+            humidity = current.optInt("relative_humidity_2m"),
+            wind = current.optDouble("wind_speed_10m", 0.0).roundToInt(),
             code = current.getInt("weather_code"),
             day = current.getInt("is_day") == 1,
             max = dayMax.rounded(0),
@@ -99,6 +127,9 @@ object WeatherApi {
     }.getOrNull()
 
     private fun JSONArray.rounded(index: Int): Int = getDouble(index).roundToInt()
+
+    private fun JSONArray?.whole(index: Int): Int =
+        if (this == null || isNull(index)) 0 else optDouble(index, 0.0).roundToInt()
 
     private fun minuteOfDay(value: String?, fallback: Int): Int = runCatching {
         val time = value!!.substringAfter('T')

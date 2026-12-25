@@ -1,10 +1,10 @@
 # tv-launcher
 
 Glass is a home screen for the TCL Google TV in the living room. It shows the apps
-you pin, a Continue watching row, weather for Košice, what is playing, and a
-PS5 shortcut. It has no ads, recommendations or tracking. The only network calls go
-to Open-Meteo for weather, YouTube search to find the video of a YouTube Continue
-watching entry and, when a token is set, TMDB for new releases.
+you pin, a Continue watching row, weather for Košice and a PS5 shortcut. It has no
+ads, recommendations or tracking. The only network calls go to Open-Meteo for weather,
+YouTube search to find the video of a YouTube Continue watching entry and, when a
+token is set, TMDB for new releases.
 
 | | |
 |---|---|
@@ -21,8 +21,7 @@ watching entry and, when a token is set, TMDB for new releases.
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Android TV's Watch Next list, plus title, art and progress recorded from media sessions for apps that don't publish there; OK resumes the title in its app |
 | New on your apps | Recent Netflix, Disney+, HBO Max and Prime Video titles in SK from TMDB |
-| Weather | Open-Meteo forecast for Košice, opened from the weather chip |
-| Now playing | Track, art and play/pause/skip for any media app, opened from the now playing chip |
+| Weather | Chip with temperature, conditions, high/low and rain chance; opens current details, the next 12 hours and 7 days from Open-Meteo for Košice |
 | HDMI | Switch to an input; a PlayStation on CEC gets its own tile |
 | Privacy | Shield chip counting how many of the `scripts/debloat.sh` apps are disabled |
 | Home button | Accessibility service that opens Glass on Home and Netflix on the Netflix button |
@@ -44,7 +43,7 @@ entry opens its video, found by title and channel; YouTube resumes from its own 
 app/src/main/java/com/filip/glass/
   MainActivity.kt   HomeModel.kt   Store.kt
   Tile.kt           catalog of apps and HDMI inputs
-  NowPlaying.kt     media sessions and the notification listener service
+  MediaListener.kt  media sessions and the notification listener service
   WatchHistory.kt   local Continue watching list from media sessions
   WatchNext.kt      Android TV Watch Next list
   Resume.kt         YouTube video lookup, resuming a live media session
@@ -56,7 +55,7 @@ app/src/main/java/com/filip/glass/
     theme/          colours, type and shapes of the Glass and Omarchy themes
     kit/            shared pieces: backdrop, surfaces, focus, cards, chips, bar, icons, images
     home/           home screen: top bar, hero and rows
-    sheets/         settings, app picker, tile menu, weather and now playing
+    sheets/         settings, app picker, tile menu and weather
 scripts/
   install.sh        build, install, grant media and Watch Next access, compile profile
   home.sh           make Glass or the stock launcher the home screen

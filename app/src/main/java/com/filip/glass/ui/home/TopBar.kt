@@ -1,16 +1,12 @@
 package com.filip.glass.ui.home
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.filip.glass.HomeModel
 import com.filip.glass.Sheet
+import com.filip.glass.weatherText
 import com.filip.glass.ui.kit.Bar
 import com.filip.glass.ui.kit.BarBadge
 import com.filip.glass.ui.kit.BarChip
@@ -34,22 +30,15 @@ fun TopBar(model: HomeModel, state: HomeState, rows: Int, clock: Boolean, modifi
                 BarChip({ model.sheet = Sheet.Weather }, Modifier.focusRequester(state.requester(WEATHER_KEY)), { state.anchored(WEATHER_KEY) }) {
                     Icon(weatherGlyph(weather.code, weather.day), colors.text, size = 18.dp)
                     Txt("${weather.temp}°", theme.type.label)
+                    Txt(theme.text(weatherText(weather.code)), theme.type.label, color = colors.muted)
+                    Txt("${weather.max}° / ${weather.min}°", theme.type.label, color = colors.faint)
+                    weather.days.firstOrNull()?.takeIf { it.rain >= 30 }?.let { today ->
+                        Txt(theme.text("Rain ${today.rain}%"), theme.type.label, color = colors.accent)
+                    }
                 }
             }
         },
         modules = {
-            model.nowPlaying.track?.let { track ->
-                BarChip({ model.sheet = Sheet.NowPlaying }, Modifier.focusRequester(state.requester(MEDIA_KEY)), { state.anchored(MEDIA_KEY) }) {
-                    val art = track.art
-                    if (art != null) {
-                        Image(art, null, Modifier.size(22.dp).clip(theme.chipShape), contentScale = ContentScale.Crop)
-                    } else {
-                        Icon(Glyph.Note, colors.text, size = 18.dp)
-                    }
-                    Txt(theme.text(track.title), theme.type.label, Modifier.widthIn(max = 170.dp))
-                    Icon(if (track.playing) Glyph.Pause else Glyph.Play, colors.muted, size = 14.dp)
-                }
-            }
             model.privacy?.let { privacy ->
                 BarBadge {
                     val tone = if (privacy.clean) colors.positive else colors.warning

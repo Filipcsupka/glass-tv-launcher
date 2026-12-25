@@ -25,7 +25,6 @@ fun Overlay(model: HomeModel) {
                 Sheet.Add -> AppPicker(model, adding = true)
                 Sheet.Settings -> SettingsSheet(model)
                 Sheet.Weather -> WeatherSheet(model)
-                Sheet.NowPlaying -> NowPlayingSheet(model)
                 null -> Unit
             }
         }
