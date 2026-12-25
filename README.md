@@ -95,3 +95,8 @@ Connect to the TV with wireless debugging (`adb pair`, then `adb connect`), and 
 accessibility services of apps without its auto-start permission, so `home.sh glass` sets
 the `AUTO_START` app op. Settings in the launcher also has a Google TV home button that
 opens the stock launcher; Home goes back to Glass.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Reading the Watch Next list follows the approach of
+[free-my-tv](https://github.com/simbasjungles/free-my-tv) (MIT).
