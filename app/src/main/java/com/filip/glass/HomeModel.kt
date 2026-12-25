@@ -20,13 +20,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
-enum class Sheet { AllApps, Add, Settings, Weather }
+enum class Sheet { AllApps, Add, Settings, Weather, NowPlaying }
 
-data class FocusRequest(val key: String, val sequence: Int)
+data class FocusRequest(val key: String, val sequence: Int, val rewind: Boolean = false)
 
 const val ADD_KEY = "+"
 
@@ -37,6 +39,7 @@ class HomeModel(private val context: Context) {
     private var refreshJob: Job? = null
     private var catalogJob: Job? = null
     private var loaded = false
+    private val releasesLock = Mutex()
     private val inputs = context.getSystemService(TvInputManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val inputCallback = object : TvInputManager.TvInputCallback() {
@@ -54,16 +57,9 @@ class HomeModel(private val context: Context) {
         private set
     var pinned by mutableStateOf<List<Tile>>(emptyList())
         private set
-    var layout by mutableStateOf(store.layout)
-        private set
-    var weatherSize by mutableStateOf(store.weatherSize)
-        private set
-    var mediaSize by mutableStateOf(store.mediaSize)
-        private set
     var themeId by mutableStateOf(store.theme)
         private set
     private var resumed = false
-    var heroKey by mutableStateOf<String?>(null)
     var weather by mutableStateOf(store.weatherJson?.let(WeatherApi::parse))
         private set
     var releases by mutableStateOf<List<Release>>(emptyList())
@@ -84,14 +80,14 @@ class HomeModel(private val context: Context) {
 
     fun resume() {
         resumed = true
-        WatchHistory.load(context)
         nowPlaying.start()
         catalogJob?.cancel()
         refreshJob?.cancel()
         scope.launch { privacy = withContext(Dispatchers.IO) { Privacy.read(context) } }
         refreshJob = scope.launch {
-            loadCatalog()
+            WatchHistory.awaitLoaded(context)
             restored.join()
+            loadCatalog()
             while (isActive) {
                 refreshWeather()
                 refreshReleases()
@@ -138,7 +134,7 @@ class HomeModel(private val context: Context) {
         moving = null
         menuFor = null
         sheet = null
-        focus(initialFocus())
+        focus(initialFocus(), rewind = true)
     }
 
     fun launch(tile: Tile) {
@@ -156,7 +152,7 @@ class HomeModel(private val context: Context) {
         val remaining = keys - key
         WatchHistory.forget(context, key)
         val neighbour = remaining.getOrNull(index) ?: remaining.getOrNull(index - 1)
-        focus(neighbour?.let { "watch:$it" } ?: pinned.firstOrNull()?.key ?: ADD_KEY)
+        focus(neighbour?.let { "watch:$it" } ?: initialFocus())
     }
 
     fun openRelease(release: Release) {
@@ -168,6 +164,7 @@ class HomeModel(private val context: Context) {
     }
 
     fun openStockHome() {
+        HomeKeys.stockAllowed = true
         start(
             Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_HOME)
@@ -215,32 +212,19 @@ class HomeModel(private val context: Context) {
         focus(key)
     }
 
-    fun updateLayout(value: Layout, keepFocus: Boolean = false) {
-        layout = value
-        store.layout = value
-        focus(if (keepFocus) "" else initialFocus())
-    }
-
     fun updateTheme(id: String) {
         themeId = id
         store.theme = id
-    }
-
-    fun updateWeatherSize(value: WidgetSize) {
-        weatherSize = value
-        store.weatherSize = value
-    }
-
-    fun updateMediaSize(value: WidgetSize) {
-        mediaSize = value
-        store.mediaSize = value
     }
 
     private fun storedKeys(): List<String> = store.pinned ?: Defaults.order(all)
 
     private fun reloadCatalog() {
         catalogJob?.cancel()
-        catalogJob = scope.launch { loadCatalog() }
+        catalogJob = scope.launch {
+            loadCatalog()
+            refreshReleases()
+        }
     }
 
     private suspend fun loadCatalog() {
@@ -260,14 +244,13 @@ class HomeModel(private val context: Context) {
         store.pinned = keys
     }
 
-    private fun initialFocus(): String {
-        val watched = WatchHistory.items.firstOrNull()
-        if (layout == Layout.Spotlight && watched != null) return "watch:${watched.key}"
+    fun initialFocus(): String {
+        WatchHistory.items.firstOrNull()?.let { return "watch:${it.key}" }
         return pinned.firstOrNull()?.key ?: ADD_KEY
     }
 
-    private fun focus(key: String) {
-        focusRequest = FocusRequest(key, focusRequest.sequence + 1)
+    private fun focus(key: String, rewind: Boolean = false) {
+        focusRequest = FocusRequest(key, focusRequest.sequence + 1, rewind)
     }
 
     private fun start(intent: Intent) {
@@ -293,22 +276,26 @@ class HomeModel(private val context: Context) {
     }
 
     private suspend fun refreshReleases() {
-        if (!Releases.enabled) return
-        val age = System.currentTimeMillis() - store.releasesTime
-        if (age in 0 until 6.hours.inWholeMilliseconds && releases.isNotEmpty()) return
-        val installed = all.mapNotNull { it.component?.packageName }.toSet()
-        if (installed.isEmpty()) return
-        val (fetched, json) = withContext(Dispatchers.IO) {
-            val fetched = Releases.fetch(installed)
-            fetched to fetched?.let(Releases::encode)
+        if (!Releases.enabled || !loaded) return
+        releasesLock.withLock {
+            val installed = all.mapNotNull { it.component?.packageName }.toSet()
+            val providers = Releases.available(installed)
+            val age = System.currentTimeMillis() - store.releasesTime
+            if (age in 0 until 6.hours.inWholeMilliseconds && store.releasesProviders == providers) return
+            releases = releases.filter { it.packageName in providers }
+            val (fetched, json) = withContext(Dispatchers.IO) {
+                val fetched = Releases.fetch(installed)
+                fetched to fetched?.let(Releases::encode)
+            }
+            if (fetched == null || json == null) return
+            releases = fetched
+            store.releasesJson = json
+            store.releasesProviders = providers
+            store.releasesTime = System.currentTimeMillis()
         }
-        if (fetched == null || json == null) return
-        releases = fetched
-        store.releasesJson = json
-        store.releasesTime = System.currentTimeMillis()
     }
 
-    private companion object {
+    companion object {
         const val STOCK_PACKAGE = "com.google.android.apps.tv.launcherx"
     }
 }

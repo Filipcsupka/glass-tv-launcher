@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -34,13 +37,18 @@ data class Watched(
 
 object WatchHistory {
     private const val LIMIT = 12
+    private const val ART_WIDTH = 1280f
     private const val MIN_DURATION = 8 * 60 * 1000L
     private val audioApps = setOf(
         "com.spotify.tv.android",
         "com.google.android.youtube.tvmusic",
     )
     private val io = Executors.newSingleThreadExecutor()
-    private var loaded = false
+    private val main = Handler(Looper.getMainLooper())
+    private val loadedSignal = CompletableDeferred<Unit>()
+    private val waiting = ArrayList<() -> Unit>()
+    private var loading = false
+    private var ready = false
     private val labels = HashMap<String, String>()
     private val artPrints = HashMap<String, Int>()
 
@@ -48,18 +56,37 @@ object WatchHistory {
         private set
 
     fun load(context: Context) {
-        if (loaded) return
-        loaded = true
-        val bytes = try {
-            AtomicFile(store(context)).readFully()
-        } catch (_: IOException) {
-            null
+        if (loading) return
+        loading = true
+        val file = store(context)
+        io.execute {
+            val decoded = try {
+                decode(String(AtomicFile(file).readFully()))
+            } catch (_: IOException) {
+                emptyList()
+            }
+            main.post {
+                items = decoded
+                ready = true
+                loadedSignal.complete(Unit)
+                val queued = waiting.toList()
+                waiting.clear()
+                queued.forEach { it() }
+            }
         }
-        items = bytes?.let { decode(String(it)) }.orEmpty()
+    }
+
+    suspend fun awaitLoaded(context: Context) {
+        load(context)
+        loadedSignal.await()
     }
 
     fun record(context: Context, controller: MediaController) {
-        load(context)
+        if (!ready) {
+            load(context)
+            waiting += { record(context, controller) }
+            return
+        }
         val packageName = controller.packageName
         if (packageName in audioApps || packageName == context.packageName) return
         val metadata = controller.metadata ?: return
@@ -172,7 +199,7 @@ object WatchHistory {
     private fun saveArt(bitmap: Bitmap, file: File) {
         val directory = file.parentFile ?: return
         directory.mkdirs()
-        val scale = (480f / bitmap.width).coerceAtMost(1f)
+        val scale = (ART_WIDTH / bitmap.width).coerceAtMost(1f)
         val scaled = if (scale < 1f) {
             Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
         } else {

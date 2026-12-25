@@ -106,18 +106,6 @@ object WeatherApi {
     }.getOrDefault(fallback)
 }
 
-fun weatherSymbol(code: Int, day: Boolean = true): String = when (code) {
-    0 -> if (day) "☀️" else "🌙"
-    1, 2 -> if (day) "🌤️" else "☁️"
-    3 -> "☁️"
-    45, 48 -> "🌫️"
-    in 51..57 -> "🌦️"
-    in 61..67, in 80..82 -> "🌧️"
-    in 71..77, 85, 86 -> "🌨️"
-    in 95..99 -> "⛈️"
-    else -> "☁️"
-}
-
 fun weatherText(code: Int): String = when (code) {
     0 -> "Clear"
     1, 2 -> "Partly cloudy"

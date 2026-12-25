@@ -9,21 +9,27 @@ to Open-Meteo for weather and, when a token is set, TMDB for new releases.
 |---|---|
 | Package | `com.filip.glass` |
 | Target | Google TV, Android 12 or later |
-| Stack | Kotlin, Jetpack Compose for TV |
+| Stack | Kotlin, Jetpack Compose |
 
 ## What it does
 
 | Feature | Detail |
 |---|---|
-| Layouts | Spotlight (hero and rows), Dashboard, Minimal, Sidebar |
-| Themes | Glass, Omarchy |
+| Layout | A hero for the focused item above rows: Continue watching, Apps, New on your apps, Inputs |
+| Themes | Glass (frosted glass) and Omarchy (Tokyo Night terminal), switched in Settings |
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Records title, episode, art and progress from media sessions, stored on the TV |
-| New on your apps | Recent Netflix, Disney+, Max and Prime Video titles in SK from TMDB |
+| New on your apps | Recent Netflix, Disney+, HBO Max and Prime Video titles in SK from TMDB |
 | Weather | Open-Meteo forecast for Košice, opened from the weather chip |
-| Now playing | Track, art and play/pause/skip for any media app |
+| Now playing | Track, art and play/pause/skip for any media app, opened from the now playing chip |
 | HDMI | Switch to an input; a PlayStation on CEC gets its own tile |
 | Privacy | Shield chip counting how many of the `scripts/debloat.sh` apps are disabled |
+| Home button | Accessibility service that opens Glass on Home and Netflix on the Netflix button |
+
+Google TV sends Home to its own launcher whatever the default home is, and that launcher
+also handles the YouTube, Prime Video and other remote buttons. The launcher stays enabled
+and the accessibility service takes over Home. It also opens Glass when the stock home
+appears on its own, for example after a restart.
 
 Continue watching only lists what was played after the launcher was installed, and only from
 apps that publish media session metadata. Google TV's own Continue watching row comes from
@@ -40,7 +46,12 @@ app/src/main/java/com/filip/glass/
   Weather.kt        Open-Meteo client
   Releases.kt       TMDB client
   Privacy.kt        how many debloat.sh apps are disabled, for the privacy chip
-  ui/               screens, widgets and themes
+  HomeKeys.kt       accessibility service for the Home and Netflix buttons
+  ui/
+    theme/          colours, type and shapes of the Glass and Omarchy themes
+    kit/            shared pieces: backdrop, surfaces, focus, cards, chips, bar, icons, images
+    home/           home screen: top bar, hero and rows
+    sheets/         settings, app picker, tile menu, weather and now playing
 scripts/
   install.sh        build, install, grant media access, compile profile
   home.sh           make Glass or the stock launcher the home screen
@@ -61,7 +72,7 @@ For New on your apps, put a TMDB API read access token in `local.properties`:
 tmdb.token=<token>
 ```
 
-Without a token the Spotlight hero shows Continue watching, the focused app or a greeting.
+Without a token the hero shows Continue watching, the focused app or the time and weather.
 
 ## Usage
 
@@ -71,10 +82,12 @@ Connect to the TV with wireless debugging (`adb pair`, then `adb connect`), and 
 | Command | What it does |
 |---|---|
 | `scripts/install.sh` | Build the release APK, install it, allow media session access |
-| `scripts/home.sh glass` | Disable the Google TV launcher and make Glass the home screen |
-| `scripts/home.sh stock` | Enable the Google TV launcher and make it the home screen again |
+| `scripts/home.sh glass` | Allow TCL auto-start for Glass, turn on its accessibility service, make Glass the home screen |
+| `scripts/home.sh stock` | Turn the accessibility service off and make the Google TV launcher the home screen |
 | `scripts/debloat.sh disable` | Disable TCL ad, demo and telemetry apps |
 | `scripts/debloat.sh enable` | Re-enable the same apps |
 
-Every change is a reversible `pm disable-user`; nothing is uninstalled. Settings in the
-launcher also has a Google TV home button that opens the stock launcher while it is enabled.
+`debloat.sh` uses reversible `pm disable-user`; nothing is uninstalled. TCL blocks
+accessibility services of apps without its auto-start permission, so `home.sh glass` sets
+the `AUTO_START` app op. Settings in the launcher also has a Google TV home button that
+opens the stock launcher; Home goes back to Glass.

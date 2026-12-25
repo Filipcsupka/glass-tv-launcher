@@ -177,40 +177,37 @@ class NowPlaying(private val context: Context) {
 
     private fun refresh() {
         val active = controller
-        val metadata = active?.metadata
-        if (active == null || metadata == null) {
+        if (active == null) {
             track = null
             return
         }
-        val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        requestArt(bitmap)
-        track = Track(
-            title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty(),
-            artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty(),
-            source = labels.getOrPut(active.packageName) { appLabel(active.packageName) },
-            art = art,
-            playing = active.playbackState?.state == PlaybackState.STATE_PLAYING,
-        )
-    }
-
-    private fun requestArt(bitmap: Bitmap?) {
         if (closed) return
         worker.execute {
-            val previous = artSource
-            if (bitmap === previous || (bitmap != null && previous != null && runCatching { bitmap.sameAs(previous) }.getOrDefault(false))) {
+            val metadata = runCatching { active.metadata }.getOrNull()
+            if (metadata == null) {
+                handler.post { if (controller === active) track = null }
                 return@execute
             }
-            artSource = bitmap
-            val scaled = bitmap?.let { runCatching { thumbnail(it) }.getOrNull() }
-            handler.post {
-                if (closed) return@post
-                art = scaled
-                track = track?.copy(art = scaled)
+            val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val previous = artSource
+            val sameArt = bitmap === previous ||
+                (bitmap != null && previous != null && runCatching { bitmap.sameAs(previous) }.getOrDefault(false))
+            if (!sameArt) {
+                artSource = bitmap
+                art = bitmap?.let { runCatching { thumbnail(it) }.getOrNull() }
             }
+            val next = Track(
+                title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty(),
+                artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty(),
+                source = labels.getOrPut(active.packageName) { appLabel(active.packageName) },
+                art = art,
+                playing = runCatching { active.playbackState?.state }.getOrNull() == PlaybackState.STATE_PLAYING,
+            )
+            handler.post { if (!closed && controller === active) track = next }
         }
     }
 
