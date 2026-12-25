@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.tv.TvInputManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -145,6 +146,25 @@ class HomeModel(private val context: Context) {
         all.firstOrNull { it.key == "app:$packageName" }?.let(::launch)
     }
 
+    fun openWatched(item: Watched) {
+        val live = Resume.liveSession(context, item)
+        if (live != null) {
+            if (!Resume.show(context, live)) openPackage(item.packageName)
+            live.transportControls.play()
+            return
+        }
+        val link = item.link
+        if (link != null) {
+            val opened = start(
+                Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                    .setPackage(item.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            if (opened) return
+        }
+        openPackage(item.packageName)
+    }
+
     fun forgetWatched(key: String) {
         val keys = WatchHistory.items.map { it.key }
         val index = keys.indexOf(key)
@@ -253,11 +273,11 @@ class HomeModel(private val context: Context) {
         focusRequest = FocusRequest(key, focusRequest.sequence + 1, rewind)
     }
 
-    private fun start(intent: Intent) {
-        try {
-            context.startActivity(intent)
-        } catch (_: RuntimeException) {
-        }
+    private fun start(intent: Intent): Boolean = try {
+        context.startActivity(intent)
+        true
+    } catch (_: RuntimeException) {
+        false
     }
 
     private suspend fun refreshWeather() {

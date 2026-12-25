@@ -30,6 +30,7 @@ data class Watched(
     val duration: Long,
     val updated: Long,
     val art: String?,
+    val link: String? = null,
 ) {
     val progress: Float get() = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val remaining: Long get() = (duration - position).coerceAtLeast(0)
@@ -44,6 +45,8 @@ object WatchHistory {
         "com.google.android.youtube.tvmusic",
     )
     private val io = Executors.newSingleThreadExecutor()
+    private val lookup = Executors.newSingleThreadExecutor()
+    private val attempted = HashSet<String>()
     private val main = Handler(Looper.getMainLooper())
     private val loadedSignal = CompletableDeferred<Unit>()
     private val waiting = ArrayList<() -> Unit>()
@@ -69,6 +72,7 @@ object WatchHistory {
                 items = decoded
                 ready = true
                 loadedSignal.complete(Unit)
+                resolveLinks(context)
                 val queued = waiting.toList()
                 waiting.clear()
                 queued.forEach { it() }
@@ -111,6 +115,7 @@ object WatchHistory {
         val artDir = File(context.filesDir, "art")
         val artFile = File(artDir, digest(key) + ".jpg")
         val existing = items.firstOrNull { it.key == key }
+        if (existing == null) attempted.remove(key)
         val entry = Watched(
             key = key,
             packageName = packageName,
@@ -121,11 +126,13 @@ object WatchHistory {
             duration = duration,
             updated = System.currentTimeMillis(),
             art = if (bitmap != null || existing?.art != null) artFile.absolutePath else null,
+            link = existing?.link,
         )
         val finished = duration > 0 && position >= duration * 0.95
         val next = (if (finished) emptyList() else listOf(entry)) +
             items.filter { it.key != key }
         items = next.take(LIMIT)
+        resolveLinks(context)
         val snapshot = items
         val file = store(context)
         io.execute {
@@ -159,6 +166,29 @@ object WatchHistory {
             try {
                 write(file, snapshot)
                 pruneArt(artDir, snapshot)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun resolveLinks(context: Context) {
+        items.filter { it.packageName == YouTubeLookup.PACKAGE && it.link == null && attempted.add(it.key) }
+            .forEach { item ->
+                lookup.execute {
+                    val link = YouTubeLookup.link(item.title, item.subtitle) ?: return@execute
+                    main.post { storeLink(context, item.key, link) }
+                }
+            }
+    }
+
+    private fun storeLink(context: Context, key: String, link: String) {
+        if (items.none { it.key == key && it.link == null }) return
+        items = items.map { if (it.key == key) it.copy(link = link) else it }
+        val snapshot = items
+        val file = store(context)
+        io.execute {
+            try {
+                write(file, snapshot)
             } catch (_: Exception) {
             }
         }
@@ -236,6 +266,7 @@ object WatchHistory {
                 .put("duration", it.duration)
                 .put("updated", it.updated)
                 .put("art", it.art ?: "")
+                .put("link", it.link ?: "")
         },
     ).toString()
 
@@ -253,6 +284,7 @@ object WatchHistory {
                 duration = item.optLong("duration"),
                 updated = item.optLong("updated"),
                 art = item.optString("art").takeIf { it.isNotBlank() },
+                link = item.optString("link").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())

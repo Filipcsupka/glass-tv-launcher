@@ -228,7 +228,7 @@ private fun WatchedCard(item: Watched, model: HomeModel, state: HomeState, index
         state = state,
         index = index,
         modifier = modifier,
-        onClick = { model.openPackage(item.packageName) },
+        onClick = { model.openWatched(item) },
         onLongClick = { model.forgetWatched(item.key) },
     ) {
         if (item.duration > 0) {
