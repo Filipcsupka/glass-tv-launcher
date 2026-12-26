@@ -57,9 +57,9 @@ val GlassTheme = Theme(
         clock = sans(20, 24, FontWeight.SemiBold),
     ),
     metrics = Metrics(
-        cardRadius = 14.dp,
-        panelRadius = 28.dp,
-        chipRadius = 20.dp,
+        cardRadius = 12.dp,
+        panelRadius = 20.dp,
+        chipRadius = 12.dp,
         border = 1.dp,
         focusBorder = 2.5.dp,
         focusGap = 3.dp,

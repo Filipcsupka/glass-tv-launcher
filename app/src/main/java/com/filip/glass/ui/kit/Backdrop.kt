@@ -80,8 +80,8 @@ val LocalBackdrop = staticCompositionLocalOf { BackdropState() }
 
 object HeroArt {
     private const val MAX_WIDTH = 1920
-    private const val FROST_WIDTH = 160
-    private const val FROST_HEIGHT = 90
+    private const val FROST_WIDTH = 480
+    private const val FROST_HEIGHT = 270
     private const val GRAIN = 128
     private const val BANNER_MIN_WIDTH = 320
     private const val BANNER_STRETCH = 1.25f
@@ -412,7 +412,7 @@ object HeroArt {
         val hsv = FloatArray(3)
         for (index in pixels.indices) {
             Color.colorToHSV(pixels[index], hsv)
-            hsv[1] = (hsv[1] * 1.35f).coerceAtMost(1f)
+            hsv[1] = (hsv[1] * 1.2f).coerceAtMost(1f)
             hsv[2] = (hsv[2] * 0.92f + 0.04f).coerceAtMost(1f)
             pixels[index] = Color.HSVToColor(hsv)
         }

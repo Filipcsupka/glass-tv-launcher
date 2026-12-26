@@ -66,6 +66,7 @@ fun Sheet(
             scaleY = scale
         },
         kind = SurfaceKind.Panel,
+        frosted = true,
     ) {
         Column(Modifier.padding(horizontal = 32.dp, vertical = 28.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
