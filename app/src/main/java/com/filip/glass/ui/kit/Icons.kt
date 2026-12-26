@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
 
 private const val CLOUD = "M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 11a3.75 3.75 0 0 1-.5 7.5Z"
 private const val HIGH_CLOUD = "M7 15.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8a3.75 3.75 0 0 1-.5 7.5Z"
+private const val WIFI_DOT = "M12 18.5h.01"
+private const val WIFI_LOW = "M9.2 15.6a4 4 0 0 1 5.6 0"
+private const val WIFI_MID = "M6.4 12.8a8 8 0 0 1 11.2 0"
+private const val WIFI_HIGH = "M3.6 10a12 12 0 0 1 16.8 0"
 private const val SHIELD = "M12 3l7 2.8v5.4c0 4.3-2.9 8.2-7 9.8c-4.1-1.6-7-5.5-7-9.8V5.8Z"
 
 enum class Glyph(private val data: String, val filled: Boolean = false) {
@@ -57,6 +61,11 @@ enum class Glyph(private val data: String, val filled: Boolean = false) {
     Remove("M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"),
     Close("M6 6l12 12M18 6L6 18"),
     Home("M4 11l8-7l8 7v8.5h-5.5V14h-5v5.5H4Z"),
+    WifiLow("$WIFI_DOT$WIFI_LOW"),
+    WifiMid("$WIFI_DOT$WIFI_LOW$WIFI_MID"),
+    WifiHigh("$WIFI_DOT$WIFI_LOW$WIFI_MID$WIFI_HIGH"),
+    WifiOff("$WIFI_DOT$WIFI_LOW$WIFI_MID${WIFI_HIGH}M4 4l16 16"),
+    Storage("M4 7h16v10H4ZM4 13h16M7 15.5h.01"),
     ;
 
     val path: Path by lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(data).toPath() }
