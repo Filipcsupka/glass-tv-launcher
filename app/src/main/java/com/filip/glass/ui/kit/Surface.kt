@@ -33,11 +33,13 @@ import kotlin.math.roundToInt
 
 enum class SurfaceKind { Card, Chip, Panel }
 
-private val glassTint = Color(0x420A0F1E)
-private val glassBase = Color(0xB30C101C)
+private val glassTint = Color(0x1F0A0F1E)
+private val glassBase = Color(0x4D0C101C)
 private val glassSheen = Color(0x1FFFFFFF)
-private val glassEdgeTop = Color(0x66FFFFFF)
-private val glassEdgeBottom = Color(0x14FFFFFF)
+private val glassHighlight = Color(0x2EFFFFFF)
+private val glassShade = Color(0x29000000)
+private val glassEdgeTop = Color(0x8CFFFFFF)
+private val glassEdgeBottom = Color(0x1AFFFFFF)
 
 @Composable
 fun Surface(
@@ -96,6 +98,8 @@ fun Surface(
                 val insetSize = Size(size.width - border, size.height - border)
                 val insetRadius = CornerRadius((radius.x - border / 2f).coerceAtLeast(0f))
                 val edge = Brush.verticalGradient(listOf(glassEdgeTop, glassEdgeBottom))
+                val highlight = Brush.verticalGradient(listOf(glassHighlight, Color.Transparent), endY = size.height * 0.5f)
+                val shade = Brush.verticalGradient(listOf(Color.Transparent, glassShade), startY = size.height * 0.6f)
                 val active = Brush.linearGradient(
                     listOf(colors.focusStart, colors.focusEnd),
                     start = Offset.Zero,
@@ -125,6 +129,8 @@ fun Surface(
                             if (filled || frosted) {
                                 if (frostBrush == null && kind == SurfaceKind.Card) drawRoundRect(glassBase, cornerRadius = radius)
                                 drawRoundRect(lerp(colors.surface, colors.surfaceFocused, amount), cornerRadius = radius)
+                                drawRoundRect(highlight, cornerRadius = radius)
+                                drawRoundRect(shade, cornerRadius = radius)
                                 if (sample) drawRoundRect(glassSheen, alpha = amount, cornerRadius = radius)
                                 drawRoundRect(edge, inset, insetSize, insetRadius, style = Stroke(border))
                             }
