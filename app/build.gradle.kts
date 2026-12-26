@@ -11,7 +11,7 @@ val localProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.filip.glass"
+    namespace = "io.github.glasstv"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -19,7 +19,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.filip.glass"
+        applicationId = "io.github.glasstv"
         minSdk = 31
         targetSdk = 34
         versionCode = 1
