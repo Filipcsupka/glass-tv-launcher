@@ -14,19 +14,27 @@ releases.
 
 ## Screenshots
 
-| Before | After |
-|---|---|
-| ![Home before](docs/screenshots/before-home.jpg) | ![Home after](docs/screenshots/after-home.jpg) |
-| ![Settings before](docs/screenshots/before-settings.jpg) | ![Settings after](docs/screenshots/after-settings.jpg) |
+<table>
+  <tr>
+    <th>Before: Google TV</th>
+    <th>After: Glass</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/google-tv.jpg" alt="Google TV home screen" width="100%"></td>
+    <td><img src="docs/screenshots/glass-home.jpg" alt="Glass home screen" width="100%"></td>
+  </tr>
+</table>
 
-After: Wi-Fi chip in the top bar, clearer frosted glass with rounded corners instead of capsules.
+<img src="docs/screenshots/glass-settings.jpg" alt="Glass settings sheet over the blurred home screen" width="100%">
+
+Google TV photographed on a TCL TV.
 
 ## What it does
 
 | Feature | Detail |
 |---|---|
 | Layout | A hero for the focused item above rows: Continue watching, Apps, New on your apps, Inputs |
-| Themes | Glass (frosted glass) and Omarchy (Tokyo Night terminal), switched in Settings |
+| Themes | Glass (see-through frosted glass; sheets blur the home screen behind them) and Omarchy (Tokyo Night terminal), switched in Settings |
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Android TV's Watch Next list, plus title, art and progress recorded from media sessions for apps that don't publish there; OK resumes the title in its app |
 | New on your apps | Recent Netflix, Disney+, HBO Max and Prime Video titles in SK from TMDB |

@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.glasstv.ui.theme.LocalTheme
 import io.github.glasstv.ui.theme.SurfaceStyle
@@ -28,18 +27,11 @@ import io.github.glasstv.ui.theme.SurfaceStyle
 @Composable
 fun Scrim(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val theme = LocalTheme.current
-    val backdrop = LocalBackdrop.current
     val deep = theme.colors.deep
     val glass = theme.surface == SurfaceStyle.Glass
     Box(
         modifier.fillMaxSize().drawBehind {
-            val frost = if (glass) backdrop.frost else null
-            if (frost != null) {
-                drawImage(frost, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
-                drawRect(deep, alpha = 0.58f)
-            } else {
-                drawRect(deep)
-            }
+            drawRect(deep, alpha = if (glass) 0.4f else 1f)
         },
         contentAlignment = Alignment.Center,
         content = content,
@@ -66,7 +58,6 @@ fun Sheet(
             scaleY = scale
         },
         kind = SurfaceKind.Panel,
-        frosted = true,
     ) {
         Column(Modifier.padding(horizontal = 32.dp, vertical = 28.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {

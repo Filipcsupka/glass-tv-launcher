@@ -421,7 +421,7 @@ object HeroArt {
     }
 
     private fun blur(from: IntArray, to: IntArray, length: Int, lines: Int, step: Int, lineStep: Int) {
-        val radius = 5
+        val radius = 2
         val window = radius * 2 + 1
         for (line in 0 until lines) {
             val base = line * lineStep

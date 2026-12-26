@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -38,6 +39,7 @@ import io.github.glasstv.ui.sheets.Overlay
 import io.github.glasstv.ui.theme.AmbientStyle
 import io.github.glasstv.ui.theme.LocalTheme
 import io.github.glasstv.ui.theme.Safe
+import io.github.glasstv.ui.theme.SurfaceStyle
 import io.github.glasstv.ui.theme.themeById
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -200,6 +202,7 @@ fun HomeScreen(model: HomeModel) {
     }
     state.bar = bar
     val covered = model.sheet != null || model.menuFor != null
+    val seeThrough = covered && theme.surface == SurfaceStyle.Glass
     state.hold(covered)
     val hero = resolveHero(model, state.heroKey) ?: state.hero
     state.hero = hero
@@ -234,7 +237,8 @@ fun HomeScreen(model: HomeModel) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawWithContent { if (!covered) drawContent() }
+                    .then(if (seeThrough) Modifier.blur(24.dp) else Modifier)
+                    .drawWithContent { if (!covered || seeThrough) drawContent() }
                     .focusProperties { onEnter = { if (state.blocked(covered)) cancelFocusChange() } }
                     .focusGroup(),
             ) {
