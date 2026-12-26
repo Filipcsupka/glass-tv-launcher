@@ -48,7 +48,9 @@ Google TV photographed on a TCL TV.
 Google TV sends Home to its own launcher whatever the default home is, and that launcher
 also handles the YouTube, Prime Video and other remote buttons. The launcher stays enabled
 and the accessibility service takes over Home. It also opens Glass when the stock home
-appears on its own, for example after a restart.
+appears on its own, for example after a restart. On a TV input such as HDMI, Home goes to
+the system as usual so the TCL TV app can stop the input, and Glass then replaces the stock
+home.
 
 Continue watching reads Android TV's Watch Next list, where apps leave what you are in the
 middle of and the link that resumes it, the same list Google TV's row uses. That needs

@@ -19,8 +19,12 @@ class HomeKeys : AccessibilityService() {
         main.postDelayed(checkStock, STARTUP_RECHECK_MS)
     }
 
+    private var tvInputOnTop = false
+    private var passHome = false
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        tvInputOnTop = event.packageName?.toString() == TV_PACKAGE
         if (event.className?.toString() == STOCK_HOME && !stockAllowed) openHome()
     }
 
@@ -33,12 +37,19 @@ class HomeKeys : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         when (event.keyCode) {
-            KeyEvent.KEYCODE_HOME -> if (released(event)) {
-                if (event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()) {
-                    performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-                } else {
+            KeyEvent.KEYCODE_HOME -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) passHome = tvInputOnTop
+                if (passHome) {
                     stockAllowed = false
-                    openHome()
+                    return false
+                }
+                if (released(event)) {
+                    if (event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()) {
+                        performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                    } else {
+                        stockAllowed = false
+                        openHome()
+                    }
                 }
             }
             NETFLIX_KEY -> {
@@ -66,6 +77,7 @@ class HomeKeys : AccessibilityService() {
 
         private const val NETFLIX_KEY = 4062
         private const val NETFLIX_PACKAGE = "com.netflix.ninja"
+        private const val TV_PACKAGE = "com.tcl.tv"
         private const val STARTUP_RECHECK_MS = 4000L
         private const val STOCK_HOME = "${HomeModel.STOCK_PACKAGE}.home.HomeActivity"
     }
