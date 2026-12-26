@@ -40,6 +40,7 @@ class HomeModel(private val context: Context) {
     private var catalogJob: Job? = null
     private var loaded = false
     private val releasesLock = Mutex()
+    private val weatherLock = Mutex()
     private val inputs = context.getSystemService(TvInputManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val inputCallback = object : TvInputManager.TvInputCallback() {
@@ -49,6 +50,11 @@ class HomeModel(private val context: Context) {
     }
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = reloadCatalog()
+    }
+    private val networkWatch = NetworkWatch(context, handler) { next ->
+        val reconnected = next.online && network?.online == false
+        network = next
+        if (reconnected && resumed) scope.launch { refreshWeather() }
     }
 
     var all by mutableStateOf<List<Tile>>(emptyList())
@@ -63,6 +69,10 @@ class HomeModel(private val context: Context) {
     var releases by mutableStateOf<List<Release>>(emptyList())
         private set
     var privacy by mutableStateOf<Privacy?>(null)
+        private set
+    var network by mutableStateOf<Network?>(null)
+        private set
+    var storage by mutableStateOf<Storage?>(null)
         private set
     var sheet by mutableStateOf<Sheet?>(null)
     var menuFor by mutableStateOf<String?>(null)
@@ -81,6 +91,8 @@ class HomeModel(private val context: Context) {
         catalogJob?.cancel()
         refreshJob?.cancel()
         scope.launch { privacy = withContext(Dispatchers.IO) { Privacy.read(context) } }
+        scope.launch { storage = withContext(Dispatchers.IO) { Storage.read() } }
+        networkWatch.start()
         scope.launch { WatchNext.publish(withContext(Dispatchers.IO) { WatchNext.read(context) }) }
         refreshJob = scope.launch {
             WatchHistory.awaitLoaded(context)
@@ -110,6 +122,7 @@ class HomeModel(private val context: Context) {
         refreshJob?.cancel()
         catalogJob?.cancel()
         inputs?.unregisterCallback(inputCallback)
+        networkWatch.stop()
         context.unregisterReceiver(packageReceiver)
     }
 
@@ -268,7 +281,7 @@ class HomeModel(private val context: Context) {
         false
     }
 
-    private suspend fun refreshWeather() {
+    private suspend fun refreshWeather(): Unit = weatherLock.withLock {
         val age = System.currentTimeMillis() - store.weatherTime
         val sameSource = store.weatherSource == WeatherApi.ENDPOINT
         if (age in 0 until 25.minutes.inWholeMilliseconds && sameSource && weather != null) return

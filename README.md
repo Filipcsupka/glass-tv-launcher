@@ -23,6 +23,8 @@ token is set, TMDB for new releases.
 | New on your apps | Recent Netflix, Disney+, HBO Max and Prime Video titles in SK from TMDB |
 | Weather | Chip with temperature, conditions, high/low and rain chance; opens current details, the next 12 hours and 7 days from Open-Meteo for Košice |
 | HDMI | Switch to an input; a PlayStation on CEC gets its own tile |
+| Network | Wi-Fi chip with signal bars, full on Ethernet; Offline without a connection and No internet when connected without internet access; weather refreshes when the connection comes back |
+| Storage | Chip with free space, shown only when less than 10% is free |
 | Privacy | Shield chip counting how many of the `scripts/debloat.sh` apps are disabled |
 | Home button | Accessibility service that opens Glass on Home and Netflix on the Netflix button |
 
@@ -50,6 +52,8 @@ app/src/main/java/com/filip/glass/
   Weather.kt        Open-Meteo client
   Releases.kt       TMDB client
   Privacy.kt        how many debloat.sh apps are disabled, for the privacy chip
+  Network.kt        connection type, Wi-Fi signal and internet reachability, for the network chip
+  Storage.kt        free internal storage, for the low storage chip
   HomeKeys.kt       accessibility service for the Home and Netflix buttons
   ui/
     theme/          colours, type and shapes of the Glass and Omarchy themes
@@ -69,6 +73,8 @@ Requires JDK 17 and the Android SDK (platform 37.1, build-tools 36).
 ```sh
 ./gradlew assembleRelease
 ```
+
+GitHub Actions runs `assembleRelease` and `lintRelease` on every pull request and on `main`.
 
 For New on your apps, put a TMDB API read access token in `local.properties`:
 
