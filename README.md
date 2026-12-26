@@ -1,16 +1,25 @@
 # tv-launcher
 
-Glass is a home screen for the TCL Google TV in the living room. It shows the apps
-you pin, a Continue watching row, weather for Košice and a PS5 shortcut. It has no
-ads, recommendations or tracking. The only network calls go to Open-Meteo for weather,
-YouTube search to find the video of a YouTube Continue watching entry and, when a
-token is set, TMDB for new releases.
+Glass is a home screen for Google TV, tested on a TCL TV. It shows the apps you pin,
+a Continue watching row, weather and a PS5 shortcut. It has no ads, recommendations or
+tracking. The only network calls go to Open-Meteo for weather, YouTube search to find
+the video of a YouTube Continue watching entry and, when a token is set, TMDB for new
+releases.
 
 | | |
 |---|---|
-| Package | `com.filip.glass` |
+| Package | `io.github.glasstv` |
 | Target | Google TV, Android 12 or later |
 | Stack | Kotlin, Jetpack Compose |
+
+## Screenshots
+
+| Before | After |
+|---|---|
+| ![Home before](docs/screenshots/before-home.jpg) | ![Home after](docs/screenshots/after-home.jpg) |
+| ![Settings before](docs/screenshots/before-settings.jpg) | ![Settings after](docs/screenshots/after-settings.jpg) |
+
+After: Wi-Fi chip in the top bar, clearer frosted glass with rounded corners instead of capsules.
 
 ## What it does
 
@@ -21,7 +30,7 @@ token is set, TMDB for new releases.
 | Apps | Add, remove and reorder (hold OK on a tile) |
 | Continue watching | Android TV's Watch Next list, plus title, art and progress recorded from media sessions for apps that don't publish there; OK resumes the title in its app |
 | New on your apps | Recent Netflix, Disney+, HBO Max and Prime Video titles in SK from TMDB |
-| Weather | Chip with temperature, conditions, high/low and rain chance; opens current details, the next 12 hours and 7 days from Open-Meteo for Košice |
+| Weather | Chip with temperature, conditions, high/low and rain chance; opens current details, the next 12 hours and 7 days from Open-Meteo for a fixed location, Košice, set in `Weather.kt` |
 | HDMI | Switch to an input; a PlayStation on CEC gets its own tile |
 | Network | Wi-Fi chip with signal bars, full on Ethernet; Offline without a connection and No internet when connected without internet access; weather refreshes when the connection comes back |
 | Storage | Chip with free space, shown only when less than 10% is free |
@@ -42,7 +51,7 @@ entry opens its video, found by title and channel; YouTube resumes from its own 
 ## Layout
 
 ```
-app/src/main/java/com/filip/glass/
+app/src/main/java/io/github/glasstv/
   MainActivity.kt   HomeModel.kt   Store.kt
   Tile.kt           catalog of apps and HDMI inputs
   MediaListener.kt  media sessions and the notification listener service
